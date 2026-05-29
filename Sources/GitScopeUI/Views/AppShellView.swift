@@ -1,26 +1,52 @@
+import AppKit
 import GitScopeCore
 import SwiftUI
 
 public struct AppShellView: View {
     @State private var selectedCommit: CommitNode?
-    @State private var selectedView = DemoView.graph
+    @State private var selectedView = RepositoryContentView.graph
 
-    private let snapshot = DemoData.snapshot
+    private let repositories: [RepositoryRecord]
+    private let selectedRepositoryID: UUID?
+    private let snapshot: RepositorySnapshot?
+    private let errorMessage: String?
+    private let onSelectRepository: (RepositoryRecord) -> Void
+    private let onAddRepositoryPath: (String) -> Void
+    private let onRefresh: () -> Void
 
     private var layout: GraphLayout {
-        GraphLayoutEngine().layout(commits: snapshot.commits, worktrees: snapshot.worktrees)
+        GraphLayoutEngine().layout(
+            commits: snapshot?.commits ?? [],
+            worktrees: snapshot?.worktrees ?? []
+        )
     }
 
-    public init() {}
+    public init(
+        repositories: [RepositoryRecord],
+        selectedRepositoryID: UUID?,
+        snapshot: RepositorySnapshot?,
+        errorMessage: String?,
+        onSelectRepository: @escaping (RepositoryRecord) -> Void,
+        onAddRepositoryPath: @escaping (String) -> Void,
+        onRefresh: @escaping () -> Void
+    ) {
+        self.repositories = repositories
+        self.selectedRepositoryID = selectedRepositoryID
+        self.snapshot = snapshot
+        self.errorMessage = errorMessage
+        self.onSelectRepository = onSelectRepository
+        self.onAddRepositoryPath = onAddRepositoryPath
+        self.onRefresh = onRefresh
+    }
 
     public var body: some View {
         HStack(spacing: 12) {
             GlassPanel {
                 RepositorySidebarView(
-                    repositories: [snapshot.record],
-                    selectedID: snapshot.record.id,
-                    onSelect: { _ in },
-                    onAdd: {}
+                    repositories: repositories,
+                    selectedID: selectedRepositoryID,
+                    onSelect: onSelectRepository,
+                    onAdd: chooseRepository
                 )
                 .padding(14)
             }
@@ -28,20 +54,34 @@ public struct AppShellView: View {
 
             GlassPanel {
                 VStack(alignment: .leading, spacing: 12) {
-                    Picker("View", selection: $selectedView) {
-                        ForEach(DemoView.allCases) { view in
-                            Text(view.title).tag(view)
+                    HStack(spacing: 10) {
+                        Picker("View", selection: $selectedView) {
+                            ForEach(RepositoryContentView.allCases) { view in
+                                Text(view.title).tag(view)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+
+                        Button(action: onRefresh) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 13, weight: .semibold))
+                                .frame(width: 28, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(selectedRepositoryID == nil)
+                        .help("Refresh selected repository")
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+
+                    if let errorMessage {
+                        ErrorBanner(message: errorMessage)
+                    }
 
                     if selectedView == .graph {
-                        CommitGraphView(layout: layout) { commit in
-                            selectedCommit = commit
-                        }
+                        graphContent
                     } else {
-                        WorktreesVisualView(worktrees: snapshot.worktrees)
+                        WorktreesVisualView(worktrees: snapshot?.worktrees ?? [])
                     }
                 }
                 .padding(14)
@@ -67,10 +107,40 @@ public struct AppShellView: View {
                 endPoint: .bottomTrailing
             )
         )
+        .onChange(of: selectedRepositoryID) { _, _ in
+            selectedCommit = nil
+        }
+    }
+
+    private var graphContent: some View {
+        Group {
+            if layout.rows.isEmpty {
+                EmptyGraphState(hasRepositories: !repositories.isEmpty)
+            } else {
+                CommitGraphView(layout: layout) { commit in
+                    selectedCommit = commit
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func chooseRepository() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = false
+        panel.title = "Add Repository"
+        panel.prompt = "Add"
+
+        if panel.runModal() == .OK, let path = panel.url?.path {
+            onAddRepositoryPath(path)
+        }
     }
 }
 
-private enum DemoView: String, CaseIterable, Identifiable {
+private enum RepositoryContentView: String, CaseIterable, Identifiable {
     case graph
     case worktrees
 
@@ -86,121 +156,41 @@ private enum DemoView: String, CaseIterable, Identifiable {
     }
 }
 
-private enum DemoData {
-    static let snapshot: RepositorySnapshot = {
-        let record = RepositoryRecord(
-            displayName: "GitScope",
-            rootPath: "/Users/oreo/Documents/Codex/git-scope-demo",
-            defaultBranch: "main"
-        )
-        let baseDate = Date(timeIntervalSince1970: 1_760_000_000)
-        let commits = [
-            CommitNode(
-                sha: "a1f4c8209ee14b7f0a1",
-                parentSHAs: ["b2d91844fdcc9a001be"],
-                authorName: "xujingfeng",
-                authorEmail: "x@example.com",
-                authoredDate: baseDate,
-                subject: "feat: render graph-first liquid glass ui",
-                refs: [
-                    GitRef(name: "HEAD", kind: .head),
-                    GitRef(name: "main", kind: .localBranch),
-                    GitRef(name: "origin/main", kind: .remoteBranch)
-                ]
-            ),
-            CommitNode(
-                sha: "b2d91844fdcc9a001be",
-                parentSHAs: ["c330aa98ad04218000c", "d4ed02af1744007ee12"],
-                authorName: "xujingfeng",
-                authorEmail: "x@example.com",
-                authoredDate: baseDate.addingTimeInterval(-3_600),
-                subject: "docs: specify graph layout handoff",
-                refs: [
-                    GitRef(name: "refs/notes/review", kind: .other)
-                ]
-            ),
-            CommitNode(
-                sha: "c330aa98ad04218000c",
-                parentSHAs: ["e5ab7631cc990012333"],
-                authorName: "xujingfeng",
-                authorEmail: "x@example.com",
-                authoredDate: baseDate.addingTimeInterval(-7_200),
-                subject: "fix: handle dirty worktree badge state",
-                refs: [
-                    GitRef(name: "feature/git-worktree-graph-mac", kind: .localBranch)
-                ]
-            ),
-            CommitNode(
-                sha: "d4ed02af1744007ee12",
-                parentSHAs: ["e5ab7631cc990012333"],
-                authorName: "xujingfeng",
-                authorEmail: "x@example.com",
-                authoredDate: baseDate.addingTimeInterval(-10_800),
-                subject: "feat: add sidebar repository model",
-                refs: [
-                    GitRef(name: "v0.1.0", kind: .tag)
-                ]
-            ),
-            CommitNode(
-                sha: "e5ab7631cc990012333",
-                parentSHAs: [],
-                authorName: "xujingfeng",
-                authorEmail: "x@example.com",
-                authoredDate: baseDate.addingTimeInterval(-14_400),
-                subject: "chore: bootstrap Swift package",
-                refs: []
-            )
-        ]
-        let worktrees = [
-            GitWorktree(
-                id: "wt-main",
-                path: "/Users/oreo/Documents/Codex/git-scope-demo",
-                headSHA: "a1f4c8209ee14b7f0a1",
-                branchName: "main",
-                isBare: false,
-                isDetached: false,
-                isLocked: false,
-                lockReason: nil,
-                dirtyCount: 0,
-                aheadCount: 0,
-                behindCount: 0,
-                statusSummary: "Clean"
-            ),
-            GitWorktree(
-                id: "wt-feature",
-                path: "/Users/oreo/Documents/Codex/git-scope-demo-wt/graph-ui",
-                headSHA: "c330aa98ad04218000c",
-                branchName: "feature/git-worktree-graph-mac",
-                isBare: false,
-                isDetached: false,
-                isLocked: false,
-                lockReason: nil,
-                dirtyCount: 4,
-                aheadCount: 2,
-                behindCount: 0,
-                statusSummary: "Dirty 4"
-            ),
-            GitWorktree(
-                id: "wt-review",
-                path: "/Users/oreo/Documents/Codex/git-scope-demo-wt/review",
-                headSHA: "d4ed02af1744007ee12",
-                branchName: nil,
-                isBare: false,
-                isDetached: true,
-                isLocked: true,
-                lockReason: "review checkpoint",
-                dirtyCount: 0,
-                aheadCount: 0,
-                behindCount: 1,
-                statusSummary: "Locked"
-            )
-        ]
+private struct ErrorBanner: View {
+    let message: String
 
-        return RepositorySnapshot(
-            record: record,
-            worktrees: worktrees,
-            commits: commits,
-            branches: []
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.primary)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.orange.opacity(0.28), lineWidth: 1)
         )
-    }()
+    }
+}
+
+private struct EmptyGraphState: View {
+    let hasRepositories: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: hasRepositories ? "arrow.clockwise" : "folder.badge.plus")
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(hasRepositories ? "Refresh to scan the selected repository." : "Add a repository to scan local Git state.")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 }
