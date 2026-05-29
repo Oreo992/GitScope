@@ -163,10 +163,12 @@ public enum GitParser {
     }
 
     public static func normalizeRef(_ ref: String) -> String {
-        ref
-            .replacingOccurrences(of: "refs/heads/", with: "")
-            .replacingOccurrences(of: "refs/remotes/", with: "")
-            .replacingOccurrences(of: "refs/tags/", with: "")
+        for prefix in ["refs/heads/", "refs/remotes/", "refs/tags/"] {
+            if ref.hasPrefix(prefix) {
+                return String(ref.dropFirst(prefix.count))
+            }
+        }
+        return ref
     }
 
     private static func isDirtyStatusLine(_ line: String) -> Bool {
@@ -198,6 +200,10 @@ public enum GitParser {
             return [GitRef(name: normalizeRef(raw), kind: .tag)]
         }
 
-        return [GitRef(name: raw, kind: .other)]
+        if raw.hasPrefix("origin/") {
+            return [GitRef(name: raw, kind: .remoteBranch)]
+        }
+
+        return [GitRef(name: raw, kind: .localBranch)]
     }
 }

@@ -88,6 +88,18 @@ final class GitParserTests: XCTestCase {
         ])
     }
 
+    func testParseRefsHandlesShortDecorations() {
+        let refs = GitParser.parseRefs("HEAD -> main, tag: v1, origin/main, feature/demo")
+
+        XCTAssertEqual(refs.map(\.name), ["HEAD", "main", "v1", "origin/main", "feature/demo"])
+        XCTAssertEqual(refs.map(\.kind), [.head, .localBranch, .tag, .remoteBranch, .localBranch])
+    }
+
+    func testNormalizeRefOnlyStripsKnownPrefixesAtStart() {
+        XCTAssertEqual(GitParser.normalizeRef("refs/heads/feature/demo"), "feature/demo")
+        XCTAssertEqual(GitParser.normalizeRef("nested/refs/heads/main"), "nested/refs/heads/main")
+    }
+
     func testParseCommitsThrowsForInvalidTimestamp() {
         let separator = GitParser.fieldSeparator
         let row = "abc123\(separator)\(separator)Jane\(separator)jane@example.com\(separator)not-a-timestamp\(separator)refs/heads/main\(separator)bad timestamp"
