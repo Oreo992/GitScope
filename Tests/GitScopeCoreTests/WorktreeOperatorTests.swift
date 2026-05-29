@@ -34,7 +34,7 @@ final class WorktreeOperatorTests: XCTestCase {
         let runner = FakeGitCommandRunner(outputs: [
             GitCommandKey(
                 workingDirectory: "/repo",
-                arguments: ["worktree", "add", "/repo-feature", "feature/demo"]
+                arguments: ["worktree", "add", "--", "/repo-feature", "feature/demo"]
             ): ""
         ])
         let worktreeOperator = WorktreeOperator(runner: runner)
@@ -44,6 +44,19 @@ final class WorktreeOperatorTests: XCTestCase {
             branchName: "feature/demo",
             path: "/repo-feature"
         )
+    }
+
+    func testRemoveCleanWorktreeRunsExpectedGitCommand() async throws {
+        let runner = FakeGitCommandRunner(outputs: [
+            GitCommandKey(
+                workingDirectory: "/repo",
+                arguments: ["worktree", "remove", "--", "/repo-wt"]
+            ): ""
+        ])
+        let worktreeOperator = WorktreeOperator(runner: runner)
+        let worktree = makeWorktree()
+
+        try await worktreeOperator.remove(worktree: worktree, repositoryRoot: "/repo")
     }
 
     private func makeWorktree(

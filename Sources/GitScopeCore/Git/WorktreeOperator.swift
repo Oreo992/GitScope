@@ -24,7 +24,7 @@ public struct WorktreeOperator: Sendable {
 
     public func create(repositoryRoot: String, branchName: String, path: String) async throws {
         _ = try await runner.runGit(
-            arguments: ["worktree", "add", path, branchName],
+            arguments: ["worktree", "add", "--", path, branchName],
             workingDirectory: repositoryRoot
         )
     }
@@ -45,7 +45,7 @@ public struct WorktreeOperator: Sendable {
         }
 
         _ = try await runner.runGit(
-            arguments: ["worktree", "remove", worktree.path],
+            arguments: ["worktree", "remove", "--", worktree.path],
             workingDirectory: repositoryRoot
         )
     }
