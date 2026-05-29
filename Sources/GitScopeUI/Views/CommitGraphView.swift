@@ -2,6 +2,8 @@ import GitScopeCore
 import SwiftUI
 
 public struct CommitGraphView: View {
+    private let graphWidth: CGFloat = 112
+    private let rowHeight: CGFloat = 66
     private let layout: GraphLayout
     private let onSelectCommit: (CommitNode) -> Void
 
@@ -12,83 +14,114 @@ public struct CommitGraphView: View {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(layout.rows) { row in
-                    Button {
-                        onSelectCommit(row.commit)
-                    } label: {
-                        HStack(spacing: 12) {
-                            graphCell(row: row)
-                                .frame(width: 100, height: 42)
+            ZStack(alignment: .topLeading) {
+                graphCanvas
+                    .frame(width: graphWidth, height: canvasHeight)
+                    .padding(.leading, 10)
+                    .allowsHitTesting(false)
 
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(row.commit.subject)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-
-                                HStack(spacing: 8) {
-                                    Text(shortSHA(row.commit.sha))
-                                        .font(.caption.monospaced().weight(.medium))
-                                    Text(row.commit.authorName)
-                                        .font(.caption)
-                                        .lineLimit(1)
-                                }
-                                .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            badgeStrip(row.refBadges + row.worktreeBadges)
+                VStack(spacing: 0) {
+                    ForEach(layout.rows) { row in
+                        Button {
+                            onSelectCommit(row.commit)
+                        } label: {
+                            rowContent(row)
+                                .frame(height: rowHeight)
+                                .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 50)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                        .buttonStyle(.plain)
 
-                    Divider()
-                        .opacity(0.18)
-                        .padding(.leading, 120)
+                        Divider()
+                            .opacity(0.18)
+                            .padding(.leading, graphWidth + 12)
+                    }
                 }
             }
             .padding(.vertical, 4)
         }
     }
 
-    private func graphCell(row: GraphRow) -> some View {
+    private var graphCanvas: some View {
         Canvas { context, size in
             let laneWidth: CGFloat = 18
             let originX: CGFloat = 16
-            let x = min(originX + CGFloat(row.lane) * laneWidth, size.width - 16)
-            let midY = size.height / 2
+            let rowIndexBySHA = Dictionary(uniqueKeysWithValues: layout.rows.enumerated().map { index, row in
+                (row.commit.sha, index)
+            })
 
-            var vertical = Path()
-            vertical.move(to: CGPoint(x: x, y: 0))
-            vertical.addLine(to: CGPoint(x: x, y: size.height))
-            context.stroke(vertical, with: .color(.blue.opacity(0.55)), lineWidth: 2)
+            for edge in layout.edges {
+                guard let fromIndex = rowIndexBySHA[edge.fromSHA],
+                      let toIndex = rowIndexBySHA[edge.toSHA] else {
+                    continue
+                }
 
-            for edge in layout.edges where edge.fromSHA == row.commit.sha {
-                let targetX = min(originX + CGFloat(edge.toLane) * laneWidth, size.width - 16)
-                guard targetX != x else { continue }
-
-                var curve = Path()
-                curve.move(to: CGPoint(x: x, y: midY))
-                curve.addCurve(
-                    to: CGPoint(x: targetX, y: size.height),
-                    control1: CGPoint(x: x, y: size.height * 0.72),
-                    control2: CGPoint(x: targetX, y: size.height * 0.72)
+                let from = CGPoint(
+                    x: laneX(edge.fromLane, originX: originX, laneWidth: laneWidth, width: size.width),
+                    y: rowY(fromIndex)
                 )
-                context.stroke(curve, with: .color(.cyan.opacity(0.45)), lineWidth: 1.5)
+                let to = CGPoint(
+                    x: laneX(edge.toLane, originX: originX, laneWidth: laneWidth, width: size.width),
+                    y: rowY(toIndex)
+                )
+
+                var path = Path()
+                path.move(to: from)
+                if from.x == to.x {
+                    path.addLine(to: to)
+                } else {
+                    let bendOut = min(from.y + rowHeight * 0.42, to.y)
+                    let bendIn = max(to.y - rowHeight * 0.42, from.y)
+                    path.addLine(to: CGPoint(x: from.x, y: bendOut))
+                    path.addCurve(
+                        to: CGPoint(x: to.x, y: bendIn),
+                        control1: CGPoint(x: from.x, y: bendOut + rowHeight * 0.18),
+                        control2: CGPoint(x: to.x, y: bendIn - rowHeight * 0.18)
+                    )
+                    path.addLine(to: to)
+                }
+                context.stroke(path, with: .color(edgeColor(for: edge).opacity(0.72)), lineWidth: 2)
             }
 
-            let glow = Path(ellipseIn: CGRect(x: x - 8, y: midY - 8, width: 16, height: 16))
-            context.fill(glow, with: .color(nodeColor(for: row).opacity(0.22)))
+            for (index, row) in layout.rows.enumerated() {
+                let x = laneX(row.lane, originX: originX, laneWidth: laneWidth, width: size.width)
+                let y = rowY(index)
+                let glow = Path(ellipseIn: CGRect(x: x - 9, y: y - 9, width: 18, height: 18))
+                context.fill(glow, with: .color(nodeColor(for: row).opacity(0.28)))
 
-            let node = Path(ellipseIn: CGRect(x: x - 5, y: midY - 5, width: 10, height: 10))
-            context.fill(node, with: .color(nodeColor(for: row)))
-            context.stroke(node, with: .color(.white.opacity(0.7)), lineWidth: 1)
+                let node = Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10))
+                context.fill(node, with: .color(nodeColor(for: row)))
+                context.stroke(node, with: .color(.white.opacity(0.7)), lineWidth: 1)
+            }
         }
+    }
+
+    private func rowContent(_ row: GraphRow) -> some View {
+        HStack(spacing: 12) {
+            Color.clear
+                .frame(width: graphWidth)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(row.commit.subject)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                HStack(spacing: 8) {
+                    Text(shortSHA(row.commit.sha))
+                        .font(.caption.monospaced().weight(.medium))
+                    Text(row.commit.authorName)
+                        .font(.caption)
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+
+                badgeStrip(row.refBadges + row.worktreeBadges)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+        }
+        .padding(.horizontal, 10)
     }
 
     private func badgeStrip(_ badges: [GraphBadge]) -> some View {
@@ -101,7 +134,23 @@ public struct CommitGraphView: View {
                 StatusBadge(label: "+\(badges.count - 4)", tint: .secondary)
             }
         }
-        .frame(maxWidth: 300, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var canvasHeight: CGFloat {
+        CGFloat(layout.rows.count) * rowHeight
+    }
+
+    private func rowY(_ index: Int) -> CGFloat {
+        CGFloat(index) * rowHeight + rowHeight / 2
+    }
+
+    private func laneX(_ lane: Int, originX: CGFloat, laneWidth: CGFloat, width: CGFloat) -> CGFloat {
+        min(originX + CGFloat(lane) * laneWidth, width - 16)
+    }
+
+    private func edgeColor(for edge: GraphEdge) -> Color {
+        edge.fromLane == edge.toLane ? .blue : .cyan
     }
 
     private func nodeColor(for row: GraphRow) -> Color {

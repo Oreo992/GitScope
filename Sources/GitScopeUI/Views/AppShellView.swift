@@ -24,7 +24,7 @@ public struct AppShellView: View {
                 )
                 .padding(14)
             }
-            .frame(width: 240)
+            .frame(width: 220)
 
             GlassPanel {
                 VStack(alignment: .leading, spacing: 12) {
@@ -52,9 +52,10 @@ public struct AppShellView: View {
                 DetailPanelView(selectedCommit: selectedCommit)
                 .padding(14)
             }
-            .frame(width: 300)
+            .frame(width: 280)
         }
         .padding(14)
+        .frame(minWidth: 1120, minHeight: 680)
         .background(
             LinearGradient(
                 colors: [

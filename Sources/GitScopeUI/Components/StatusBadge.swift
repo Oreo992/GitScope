@@ -3,13 +3,22 @@ import SwiftUI
 
 public struct StatusBadge: View {
     private let label: String
-    private let tint: Color
+    private let background: Color
     private let foreground: Color
+    private let stroke: Color
 
     public init(label: String, tint: Color, foreground: Color = .white) {
         self.label = label
-        self.tint = tint
+        self.background = tint
         self.foreground = foreground
+        self.stroke = .white.opacity(0.28)
+    }
+
+    private init(label: String, palette: BadgePalette) {
+        self.label = label
+        self.background = palette.background
+        self.foreground = palette.foreground
+        self.stroke = palette.stroke
     }
 
     public var body: some View {
@@ -20,42 +29,52 @@ public struct StatusBadge: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .foregroundStyle(foreground)
-            .background(tint.opacity(0.82), in: Capsule())
+            .background(
+                Capsule()
+                    .fill(background)
+                    .overlay(Capsule().fill(Color.black.opacity(0.18)))
+            )
             .overlay(
                 Capsule()
-                    .stroke(Color.white.opacity(0.24), lineWidth: 1)
+                    .stroke(stroke, lineWidth: 1)
             )
-            .frame(maxWidth: 180)
+            .frame(maxWidth: 132)
     }
 }
 
 public extension StatusBadge {
     init(graphBadge: GraphBadge) {
-        self.init(label: graphBadge.label, tint: graphBadge.kind.tint)
+        self.init(label: graphBadge.label, palette: graphBadge.kind.palette)
     }
 }
 
+private struct BadgePalette {
+    var background: Color
+    var foreground: Color = .white
+    var stroke: Color = .white.opacity(0.26)
+}
+
 private extension GraphBadge.Kind {
-    var tint: Color {
+    var palette: BadgePalette {
         switch self {
         case .head:
-            .indigo
+            BadgePalette(background: Color(red: 0.20, green: 0.26, blue: 0.78))
         case .localBranch:
-            .blue
+            BadgePalette(background: Color(red: 0.06, green: 0.31, blue: 0.72))
         case .remoteBranch:
-            .purple
+            BadgePalette(background: Color(red: 0.38, green: 0.17, blue: 0.67))
         case .tag:
-            .green
+            BadgePalette(background: Color(red: 0.03, green: 0.42, blue: 0.22))
         case .otherRef:
-            .cyan
+            BadgePalette(background: Color(red: 0.02, green: 0.38, blue: 0.45))
         case .worktree:
-            .teal
+            BadgePalette(background: Color(red: 0.02, green: 0.43, blue: 0.39))
         case .dirtyWorktree:
-            .orange
+            BadgePalette(background: Color(red: 0.70, green: 0.28, blue: 0.02))
         case .lockedWorktree:
-            .red
+            BadgePalette(background: Color(red: 0.62, green: 0.07, blue: 0.10))
         case .detachedWorktree:
-            .gray
+            BadgePalette(background: Color(red: 0.26, green: 0.30, blue: 0.36))
         }
     }
 }
