@@ -127,6 +127,44 @@ final class GraphLayoutEngineTests: XCTestCase {
         XCTAssertTrue(badgeIDs[1].contains("/repo-two"))
     }
 
+    func testWorktreeBadgeIDRemainsStableWhenStatusChanges() {
+        let commits = [
+            commit(sha: "abc1234", parentSHAs: [])
+        ]
+        let cleanWorktree = worktree(
+            id: "wt-1",
+            path: "/repo-one",
+            headSHA: "abc1234",
+            branchName: "feature/demo"
+        )
+        let lockedDetachedDirtyWorktree = worktree(
+            id: "wt-1",
+            path: "/repo-one",
+            headSHA: "abc1234",
+            branchName: "feature/demo",
+            isDetached: true,
+            isLocked: true,
+            dirtyCount: 4
+        )
+
+        let cleanBadge = GraphLayoutEngine()
+            .layout(commits: commits, worktrees: [cleanWorktree])
+            .rows
+            .first?
+            .worktreeBadges
+            .first
+        let changedBadge = GraphLayoutEngine()
+            .layout(commits: commits, worktrees: [lockedDetachedDirtyWorktree])
+            .rows
+            .first?
+            .worktreeBadges
+            .first
+
+        XCTAssertNotEqual(cleanBadge?.label, changedBadge?.label)
+        XCTAssertNotEqual(cleanBadge?.kind, changedBadge?.kind)
+        XCTAssertEqual(cleanBadge?.id, changedBadge?.id)
+    }
+
     func testOtherRefsUseNonBranchBadgeKind() {
         let commit = CommitNode(
             sha: "c1",

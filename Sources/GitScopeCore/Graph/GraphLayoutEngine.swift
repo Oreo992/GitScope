@@ -58,10 +58,7 @@ public struct GraphBadge: Equatable, Identifiable, Sendable {
     }
 
     public var id: String {
-        if let sourceID {
-            return "\(kind.rawValue):\(label):\(sourceID)"
-        }
-        return "\(kind.rawValue):\(label)"
+        sourceID ?? "\(kind.rawValue):\(label)"
     }
 
     public var label: String
