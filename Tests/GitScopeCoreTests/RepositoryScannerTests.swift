@@ -4,6 +4,7 @@ import XCTest
 final class RepositoryScannerTests: XCTestCase {
     func testScanCombinesWorktreesStatusesCommitsAndBranchMetadata() async throws {
         let separator = GitParser.fieldSeparator
+        let branchSeparator = "\0"
         let runner = FakeGitCommandRunner(outputs: [
             GitCommandKey(workingDirectory: "/repo", arguments: ["rev-parse", "--show-toplevel"]): "/repo\n",
             GitCommandKey(workingDirectory: "/repo", arguments: ["worktree", "list", "--porcelain"]): """
@@ -21,8 +22,8 @@ final class RepositoryScannerTests: XCTestCase {
             def456\(separator)\(separator)Oreo\(separator)oreo@example.com\(separator)1759999900\(separator)refs/heads/feature/demo\(separator)feature commit
             """,
             GitCommandKey(workingDirectory: "/repo", arguments: RepositoryScanner.branchArguments): """
-            refs/heads/main\(separator)abc123\(separator)refs/remotes/origin/main\(separator)*
-            refs/heads/feature/demo\(separator)def456\(separator)\(separator)
+            refs/heads/main\(branchSeparator)abc123\(branchSeparator)refs/remotes/origin/main\(branchSeparator)*
+            refs/heads/feature/demo\(branchSeparator)def456\(branchSeparator)\(branchSeparator)
             """,
             GitCommandKey(workingDirectory: "/repo", arguments: ["status", "--porcelain=v2", "--branch"]): """
             # branch.oid abc123
@@ -69,6 +70,7 @@ final class RepositoryScannerTests: XCTestCase {
 
     func testScanUsesMasterAsDefaultWhenMainIsAbsent() async throws {
         let separator = GitParser.fieldSeparator
+        let branchSeparator = "\0"
         let runner = FakeGitCommandRunner(outputs: [
             GitCommandKey(workingDirectory: "/repo", arguments: ["rev-parse", "--show-toplevel"]): "/repo\n",
             GitCommandKey(workingDirectory: "/repo", arguments: ["worktree", "list", "--porcelain"]): """
@@ -81,7 +83,7 @@ final class RepositoryScannerTests: XCTestCase {
             abc123\(separator)\(separator)Jane\(separator)jane@example.com\(separator)1760000000\(separator)refs/heads/master\(separator)master commit
             """,
             GitCommandKey(workingDirectory: "/repo", arguments: RepositoryScanner.branchArguments): """
-            refs/heads/master\(separator)abc123\(separator)\(separator)*
+            refs/heads/master\(branchSeparator)abc123\(branchSeparator)\(branchSeparator)*
             """,
             GitCommandKey(workingDirectory: "/repo", arguments: ["status", "--porcelain=v2", "--branch"]): """
             # branch.oid abc123
@@ -98,6 +100,7 @@ final class RepositoryScannerTests: XCTestCase {
 
     func testScanUsesBranchRowsForUpstreamAndCurrentWhenLocalBranchesShareCommit() async throws {
         let separator = GitParser.fieldSeparator
+        let branchSeparator = "\0"
         let runner = FakeGitCommandRunner(outputs: [
             GitCommandKey(workingDirectory: "/repo", arguments: ["rev-parse", "--show-toplevel"]): "/repo\n",
             GitCommandKey(workingDirectory: "/repo", arguments: ["worktree", "list", "--porcelain"]): """
@@ -114,8 +117,8 @@ final class RepositoryScannerTests: XCTestCase {
             abc123\(separator)\(separator)Jane\(separator)jane@example.com\(separator)1760000000\(separator)HEAD -> refs/heads/main, refs/heads/main, refs/heads/feature/demo, refs/remotes/origin/main, refs/remotes/origin/feature/demo\(separator)shared commit
             """,
             GitCommandKey(workingDirectory: "/repo", arguments: RepositoryScanner.branchArguments): """
-            refs/heads/main\(separator)abc123\(separator)refs/remotes/origin/main\(separator)*
-            refs/heads/feature/demo\(separator)abc123\(separator)refs/remotes/origin/feature/demo\(separator)
+            refs/heads/main\(branchSeparator)abc123\(branchSeparator)refs/remotes/origin/main\(branchSeparator)*
+            refs/heads/feature/demo\(branchSeparator)abc123\(branchSeparator)refs/remotes/origin/feature/demo\(branchSeparator)
             """,
             GitCommandKey(workingDirectory: "/repo", arguments: ["status", "--porcelain=v2", "--branch"]): """
             # branch.oid abc123
@@ -146,5 +149,71 @@ final class RepositoryScannerTests: XCTestCase {
         XCTAssertEqual(feature.aheadCount, 1)
         XCTAssertEqual(feature.behindCount, 2)
         XCTAssertEqual(feature.worktreePath, "/repo-feature")
+    }
+
+    func testBranchArgumentsProduceExpandedNulDelimiterWithLiveGit() async throws {
+        let repository = try makeTemporaryGitRepository()
+        let output = try await ShellGitCommandRunner().runGit(
+            arguments: RepositoryScanner.branchArguments,
+            workingDirectory: repository.path
+        )
+
+        XCTAssertTrue(output.contains("\0"))
+        XCTAssertFalse(output.contains("%00"))
+
+        let rows = output.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        XCTAssertEqual(rows.count, 2)
+        for row in rows {
+            XCTAssertEqual(row.components(separatedBy: "\0").count, 4)
+        }
+    }
+
+    private func makeTemporaryGitRepository() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: url)
+        }
+
+        try runGit(["init"], in: url)
+        try runGit(["config", "user.name", "GitScope Test"], in: url)
+        try runGit(["config", "user.email", "gitscope@example.com"], in: url)
+        try "initial\n".write(
+            to: url.appendingPathComponent("README.md"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try runGit(["add", "README.md"], in: url)
+        try runGit(["commit", "-m", "initial"], in: url)
+        try runGit(["branch", "feature/demo"], in: url)
+
+        return url
+    }
+
+    private func runGit(_ arguments: [String], in directory: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["git"] + arguments
+        process.currentDirectoryURL = directory
+
+        let stderr = Pipe()
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = stderr
+
+        try process.run()
+        process.waitUntilExit()
+
+        if process.terminationStatus != 0 {
+            let stderrData = stderr.fileHandleForReading.readDataToEndOfFile()
+            let stderrText = String(decoding: stderrData, as: UTF8.self)
+            throw GitCommandError(
+                command: arguments.joined(separator: " "),
+                workingDirectory: directory.path,
+                arguments: arguments,
+                exitCode: process.terminationStatus,
+                stderr: stderrText
+            )
+        }
     }
 }

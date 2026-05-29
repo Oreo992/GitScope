@@ -11,7 +11,7 @@ public struct RepositoryScanner: Sendable {
     ]
     public static let branchArguments = [
         "branch",
-        "--format=%(refname)%x1f%(objectname)%x1f%(upstream)%x1f%(HEAD)"
+        "--format=%(refname)%00%(objectname)%00%(upstream)%00%(HEAD)"
     ]
 
     private let runner: GitCommandRunning
@@ -105,7 +105,7 @@ public struct RepositoryScanner: Sendable {
             .split(separator: "\n", omittingEmptySubsequences: true)
             .map(String.init)
             .map { row in
-                let fields = row.components(separatedBy: GitParser.fieldSeparator)
+                let fields = row.components(separatedBy: "\0")
                 guard fields.count == 4 else {
                     throw RepositoryScannerError.malformedBranch(row)
                 }
