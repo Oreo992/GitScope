@@ -16,6 +16,16 @@ The current version focuses on local inspection: saved repositories, Git scannin
 swift run GitScope
 ```
 
+## Install as a Mac App
+
+Build and install a signed local app bundle into `~/Applications`:
+
+```bash
+scripts/build-app.sh --install --open
+```
+
+The script creates `.build/GitScope.app`, signs it ad hoc, copies it to `~/Applications/GitScope.app`, and optionally opens it.
+
 ## Test
 
 ```bash

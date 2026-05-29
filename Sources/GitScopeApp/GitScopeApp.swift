@@ -7,6 +7,6 @@ struct GitScopeApp: App {
             AppRootView()
                 .frame(minWidth: 1120, minHeight: 720)
         }
-        .windowStyle(.titleBar)
+        .windowStyle(.hiddenTitleBar)
     }
 }
