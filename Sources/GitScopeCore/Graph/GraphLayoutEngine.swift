@@ -57,13 +57,21 @@ public struct GraphBadge: Equatable, Identifiable, Sendable {
         case detachedWorktree
     }
 
-    public var id: String { "\(kind.rawValue):\(label)" }
+    public var id: String {
+        if let sourceID {
+            return "\(kind.rawValue):\(label):\(sourceID)"
+        }
+        return "\(kind.rawValue):\(label)"
+    }
+
     public var label: String
     public var kind: Kind
+    public var sourceID: String?
 
-    public init(label: String, kind: Kind) {
+    public init(label: String, kind: Kind, sourceID: String? = nil) {
         self.label = label
         self.kind = kind
+        self.sourceID = sourceID
     }
 }
 
@@ -167,6 +175,10 @@ public struct GraphLayoutEngine: Sendable {
             .worktree
         }
 
-        return GraphBadge(label: worktree.badgeLabel, kind: kind)
+        return GraphBadge(
+            label: worktree.badgeLabel,
+            kind: kind,
+            sourceID: "worktree:\(worktree.id):\(worktree.path)"
+        )
     }
 }
