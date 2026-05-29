@@ -5,6 +5,7 @@ import SwiftUI
 public struct AppShellView: View {
     @State private var selectedCommit: CommitNode?
     @State private var selectedWorktree: GitWorktree?
+    @State private var selectedBranchName: String?
     @State private var selectedView = RepositoryContentView.graph
     @State private var activeFilter: RepositoryQuickFilter?
 
@@ -18,8 +19,9 @@ public struct AppShellView: View {
     private let onRefresh: () -> Void
     private let onOpenWorktree: (GitWorktree) -> Void
     private let onRevealWorktree: (GitWorktree) -> Void
+    private let onOpenTerminal: (GitWorktree) -> Void
     private let onCopyWorktreePath: (GitWorktree) -> Void
-    private let onCreateWorktree: (String, String) -> Void
+    private let onCreateWorktree: (BranchStatus, String) -> Void
     private let onRemoveWorktree: (GitWorktree) -> Void
 
     private var layout: GraphLayout {
@@ -49,6 +51,17 @@ public struct AppShellView: View {
         }
     }
 
+    private var selectedBranchContext: BranchDisplayContext? {
+        guard let snapshot,
+              let selectedBranchName,
+              let status = branchStatus(named: selectedBranchName, in: snapshot)
+        else {
+            return nil
+        }
+
+        return makeBranchContext(status: status, snapshot: snapshot)
+    }
+
     public init(
         repositories: [RepositoryRecord],
         selectedRepositoryID: UUID?,
@@ -60,8 +73,9 @@ public struct AppShellView: View {
         onRefresh: @escaping () -> Void,
         onOpenWorktree: @escaping (GitWorktree) -> Void,
         onRevealWorktree: @escaping (GitWorktree) -> Void,
+        onOpenTerminal: @escaping (GitWorktree) -> Void,
         onCopyWorktreePath: @escaping (GitWorktree) -> Void,
-        onCreateWorktree: @escaping (String, String) -> Void,
+        onCreateWorktree: @escaping (BranchStatus, String) -> Void,
         onRemoveWorktree: @escaping (GitWorktree) -> Void
     ) {
         self.repositories = repositories
@@ -74,6 +88,7 @@ public struct AppShellView: View {
         self.onRefresh = onRefresh
         self.onOpenWorktree = onOpenWorktree
         self.onRevealWorktree = onRevealWorktree
+        self.onOpenTerminal = onOpenTerminal
         self.onCopyWorktreePath = onCopyWorktreePath
         self.onCreateWorktree = onCreateWorktree
         self.onRemoveWorktree = onRemoveWorktree
@@ -135,8 +150,10 @@ public struct AppShellView: View {
                     snapshot: snapshot,
                     selectedCommit: selectedCommit,
                     selectedWorktree: selectedWorktree,
+                    selectedBranchContext: selectedBranchContext,
                     onOpenWorktree: onOpenWorktree,
                     onRevealWorktree: onRevealWorktree,
+                    onOpenTerminal: onOpenTerminal,
                     onCopyWorktreePath: onCopyWorktreePath,
                     onCreateWorktree: onCreateWorktree,
                     onRemoveWorktree: onRemoveWorktree
@@ -161,6 +178,7 @@ public struct AppShellView: View {
         .onChange(of: selectedRepositoryID) { _, _ in
             selectedCommit = nil
             selectedWorktree = nil
+            selectedBranchName = nil
             activeFilter = nil
         }
     }
@@ -173,12 +191,17 @@ public struct AppShellView: View {
                 CommitGraphView(
                     layout: layout,
                     selectedWorktreeID: selectedWorktree.map(worktreeSourceID),
+                    selectedBranchContext: selectedBranchContext,
                     onSelectWorktreeID: { sourceID in
                         selectWorktree(sourceID: sourceID)
+                    },
+                    onSelectRefBadge: { badge in
+                        selectBranch(from: badge)
                     }
                 ) { commit in
                     selectedCommit = commit
                     selectedWorktree = nil
+                    selectedBranchName = nil
                 }
             }
         }
@@ -217,6 +240,7 @@ public struct AppShellView: View {
     private func selectWorktree(_ worktree: GitWorktree) {
         selectedWorktree = worktree
         selectedCommit = snapshot?.commits.first { $0.sha == worktree.headSHA }
+        selectedBranchName = worktree.branchName
     }
 
     private func selectWorktree(sourceID: String) {
@@ -230,6 +254,18 @@ public struct AppShellView: View {
         "worktree:\(worktree.id):\(worktree.path)"
     }
 
+    private func selectBranch(from badge: GraphBadge) {
+        guard let snapshot,
+              let status = branchStatus(named: badge.label, in: snapshot)
+        else {
+            return
+        }
+
+        selectedBranchName = status.branchName
+        selectedCommit = snapshot.commits.first { $0.sha == status.headSHA }
+        selectedWorktree = snapshot.worktrees.first { $0.branchName == status.branchName }
+    }
+
     private func matchingCommitSHAs(for filter: RepositoryQuickFilter, in snapshot: RepositorySnapshot) -> Set<String> {
         switch filter {
         case .dirty:
@@ -241,6 +277,69 @@ public struct AppShellView: View {
         case .aheadBehind:
             return Set(snapshot.branches.filter { $0.aheadCount > 0 || $0.behindCount > 0 }.map(\.headSHA))
         }
+    }
+
+    private func branchStatus(named name: String, in snapshot: RepositorySnapshot) -> BranchStatus? {
+        if let exact = snapshot.branches.first(where: { $0.branchName == name }) {
+            return exact
+        }
+
+        return snapshot.branches.first { status in
+            guard let upstreamRef = status.upstreamRef else { return false }
+            return GitParser.normalizeRef(upstreamRef) == name || upstreamRef == name
+        }
+    }
+
+    private func makeBranchContext(status: BranchStatus, snapshot: RepositorySnapshot) -> BranchDisplayContext {
+        let upstreamName = status.upstreamRef.map(GitParser.normalizeRef)
+        let upstreamHeadSHA = upstreamName.flatMap { name in
+            snapshot.branches.first { $0.branchName == name }?.headSHA
+                ?? snapshot.commits.first { commit in
+                    commit.refs.contains { $0.kind == .remoteBranch && $0.name == name }
+                }?.sha
+        }
+
+        let parentSHAsByCommit = Dictionary(uniqueKeysWithValues: snapshot.commits.map { ($0.sha, $0.parentSHAs) })
+        let localAncestors = ancestorSHAs(from: status.headSHA, parentSHAsByCommit: parentSHAsByCommit)
+        let upstreamAncestors = upstreamHeadSHA.map {
+            ancestorSHAs(from: $0, parentSHAsByCommit: parentSHAsByCommit)
+        } ?? []
+        let divergence = localAncestors.symmetricDifference(upstreamAncestors)
+        var highlightedCommitSHAs = Set([status.headSHA])
+        if let upstreamHeadSHA {
+            highlightedCommitSHAs.insert(upstreamHeadSHA)
+        }
+        highlightedCommitSHAs.formUnion(divergence)
+
+        var highlightedRefNames = Set([status.branchName])
+        if let upstreamName {
+            highlightedRefNames.insert(upstreamName)
+        }
+        if let upstreamRef = status.upstreamRef {
+            highlightedRefNames.insert(upstreamRef)
+        }
+
+        return BranchDisplayContext(
+            status: status,
+            upstreamHeadSHA: upstreamHeadSHA,
+            highlightedCommitSHAs: highlightedCommitSHAs,
+            highlightedRefNames: highlightedRefNames
+        )
+    }
+
+    private func ancestorSHAs(
+        from startSHA: String,
+        parentSHAsByCommit: [String: [String]]
+    ) -> Set<String> {
+        var visited: Set<String> = []
+        var stack = [startSHA]
+
+        while let sha = stack.popLast() {
+            guard visited.insert(sha).inserted else { continue }
+            stack.append(contentsOf: parentSHAsByCommit[sha] ?? [])
+        }
+
+        return visited
     }
 }
 

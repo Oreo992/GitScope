@@ -107,12 +107,16 @@ final class AppModel: ObservableObject {
         worktreeOperator.revealInFinder(path: worktree.path)
     }
 
+    func openTerminal(_ worktree: GitWorktree) {
+        worktreeOperator.openTerminal(path: worktree.path)
+    }
+
     func copyWorktreePath(_ worktree: GitWorktree) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(worktree.path, forType: .string)
     }
 
-    func createWorktree(branchName: String, path: String) {
+    func createWorktree(branch: BranchStatus, path: String) {
         guard let root = snapshot?.record.rootPath else { return }
         let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedPath.isEmpty else {
@@ -122,12 +126,30 @@ final class AppModel: ObservableObject {
 
         Task {
             do {
-                try await worktreeOperator.create(repositoryRoot: root, branchName: branchName, path: trimmedPath)
+                if branch.isRemoteOnly {
+                    try await worktreeOperator.createTracking(
+                        repositoryRoot: root,
+                        localBranchName: localBranchName(forRemoteBranch: branch.branchName),
+                        remoteRefName: branch.branchName,
+                        path: trimmedPath
+                    )
+                } else {
+                    try await worktreeOperator.create(
+                        repositoryRoot: root,
+                        branchName: branch.branchName,
+                        path: trimmedPath
+                    )
+                }
                 refreshSelected()
             } catch {
                 errorMessage = String(describing: error)
             }
         }
+    }
+
+    private func localBranchName(forRemoteBranch remoteBranch: String) -> String {
+        let components = remoteBranch.split(separator: "/", maxSplits: 1).map(String.init)
+        return components.count == 2 ? components[1] : remoteBranch
     }
 
     func removeWorktree(_ worktree: GitWorktree) {
@@ -247,11 +269,14 @@ struct AppRootView: View {
             onRevealWorktree: { worktree in
                 model.revealWorktree(worktree)
             },
+            onOpenTerminal: { worktree in
+                model.openTerminal(worktree)
+            },
             onCopyWorktreePath: { worktree in
                 model.copyWorktreePath(worktree)
             },
-            onCreateWorktree: { branchName, path in
-                model.createWorktree(branchName: branchName, path: path)
+            onCreateWorktree: { branch, path in
+                model.createWorktree(branch: branch, path: path)
             },
             onRemoveWorktree: { worktree in
                 model.removeWorktree(worktree)

@@ -29,6 +29,18 @@ public struct WorktreeOperator: Sendable {
         )
     }
 
+    public func createTracking(
+        repositoryRoot: String,
+        localBranchName: String,
+        remoteRefName: String,
+        path: String
+    ) async throws {
+        _ = try await runner.runGit(
+            arguments: ["worktree", "add", "--track", "-b", localBranchName, "--", path, remoteRefName],
+            workingDirectory: repositoryRoot
+        )
+    }
+
     public func remove(worktree: GitWorktree, repositoryRoot: String) async throws {
         if worktree.dirtyCount > 0 {
             throw WorktreeOperationError.dirtyWorktree(
@@ -58,5 +70,13 @@ public struct WorktreeOperator: Sendable {
     @MainActor
     public func openPath(_ path: String) {
         NSWorkspace.shared.open(URL(fileURLWithPath: path))
+    }
+
+    @MainActor
+    public func openTerminal(path: String) {
+        let terminalURL = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+        let directoryURL = URL(fileURLWithPath: path, isDirectory: true)
+        let configuration = NSWorkspace.OpenConfiguration()
+        NSWorkspace.shared.open([directoryURL], withApplicationAt: terminalURL, configuration: configuration)
     }
 }

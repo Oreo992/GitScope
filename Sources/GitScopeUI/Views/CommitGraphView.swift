@@ -6,18 +6,24 @@ public struct CommitGraphView: View {
     private let rowHeight: CGFloat = 66
     private let layout: GraphLayout
     private let selectedWorktreeID: String?
+    private let selectedBranchContext: BranchDisplayContext?
     private let onSelectWorktreeID: (String) -> Void
+    private let onSelectRefBadge: (GraphBadge) -> Void
     private let onSelectCommit: (CommitNode) -> Void
 
     public init(
         layout: GraphLayout,
         selectedWorktreeID: String?,
+        selectedBranchContext: BranchDisplayContext?,
         onSelectWorktreeID: @escaping (String) -> Void,
+        onSelectRefBadge: @escaping (GraphBadge) -> Void,
         onSelectCommit: @escaping (CommitNode) -> Void
     ) {
         self.layout = layout
         self.selectedWorktreeID = selectedWorktreeID
+        self.selectedBranchContext = selectedBranchContext
         self.onSelectWorktreeID = onSelectWorktreeID
+        self.onSelectRefBadge = onSelectRefBadge
         self.onSelectCommit = onSelectCommit
     }
 
@@ -35,7 +41,7 @@ public struct CommitGraphView: View {
                             .frame(height: rowHeight)
                             .contentShape(Rectangle())
                             .background(
-                                rowHasSelectedWorktree(row) ? Color.white.opacity(0.10) : Color.clear,
+                                rowIsHighlighted(row) ? Color.white.opacity(0.10) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                             )
                             .onTapGesture {
@@ -154,7 +160,19 @@ public struct CommitGraphView: View {
             }
 
             ForEach(visibleRefs) { badge in
-                StatusBadge(graphBadge: badge)
+                Button {
+                    onSelectRefBadge(badge)
+                } label: {
+                    StatusBadge(graphBadge: badge)
+                        .overlay {
+                            if refIsHighlighted(badge) {
+                                Capsule()
+                                    .stroke(Color.white.opacity(0.75), lineWidth: 1.5)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .disabled(!badgeIsSelectableRef(badge))
             }
 
             if hiddenCount > 0 {
@@ -184,6 +202,9 @@ public struct CommitGraphView: View {
         if rowHasSelectedWorktree(row) {
             return .white
         }
+        if selectedBranchContext?.highlightedCommitSHAs.contains(row.commit.sha) == true {
+            return .mint
+        }
         if row.worktreeBadges.contains(where: { $0.kind == .lockedWorktree }) {
             return .red
         }
@@ -199,5 +220,23 @@ public struct CommitGraphView: View {
     private func rowHasSelectedWorktree(_ row: GraphRow) -> Bool {
         guard let selectedWorktreeID else { return false }
         return row.worktreeBadges.contains { $0.sourceID == selectedWorktreeID }
+    }
+
+    private func rowIsHighlighted(_ row: GraphRow) -> Bool {
+        rowHasSelectedWorktree(row)
+            || selectedBranchContext?.highlightedCommitSHAs.contains(row.commit.sha) == true
+    }
+
+    private func refIsHighlighted(_ badge: GraphBadge) -> Bool {
+        selectedBranchContext?.highlightedRefNames.contains(badge.label) == true
+    }
+
+    private func badgeIsSelectableRef(_ badge: GraphBadge) -> Bool {
+        switch badge.kind {
+        case .localBranch, .remoteBranch:
+            true
+        case .head, .tag, .otherRef, .worktree, .dirtyWorktree, .lockedWorktree, .detachedWorktree:
+            false
+        }
     }
 }

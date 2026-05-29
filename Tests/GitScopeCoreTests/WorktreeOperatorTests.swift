@@ -46,6 +46,23 @@ final class WorktreeOperatorTests: XCTestCase {
         )
     }
 
+    func testCreateTrackingWorktreeRunsExpectedGitCommand() async throws {
+        let runner = FakeGitCommandRunner(outputs: [
+            GitCommandKey(
+                workingDirectory: "/repo",
+                arguments: ["worktree", "add", "--track", "-b", "remote-only", "--", "/repo-remote-only", "origin/remote-only"]
+            ): ""
+        ])
+        let worktreeOperator = WorktreeOperator(runner: runner)
+
+        try await worktreeOperator.createTracking(
+            repositoryRoot: "/repo",
+            localBranchName: "remote-only",
+            remoteRefName: "origin/remote-only",
+            path: "/repo-remote-only"
+        )
+    }
+
     func testRemoveCleanWorktreeRunsExpectedGitCommand() async throws {
         let runner = FakeGitCommandRunner(outputs: [
             GitCommandKey(
