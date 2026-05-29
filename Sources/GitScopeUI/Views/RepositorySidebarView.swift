@@ -49,10 +49,10 @@ public struct RepositorySidebarView: View {
             Spacer(minLength: 0)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Demo Mode")
+                Text("Local Repositories")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-                Text("Local scanning and worktree operations are wired in later tasks.")
+                Text("Add a repository to scan branches and worktrees.")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .lineLimit(3)
