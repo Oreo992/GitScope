@@ -4,21 +4,49 @@ import SwiftUI
 
 public struct AppShellView: View {
     @State private var selectedCommit: CommitNode?
+    @State private var selectedWorktree: GitWorktree?
     @State private var selectedView = RepositoryContentView.graph
+    @State private var activeFilter: RepositoryQuickFilter?
 
     private let repositories: [RepositoryRecord]
     private let selectedRepositoryID: UUID?
     private let snapshot: RepositorySnapshot?
     private let errorMessage: String?
     private let onSelectRepository: (RepositoryRecord) -> Void
+    private let onRemoveRepository: (RepositoryRecord) -> Void
     private let onAddRepositoryPath: (String) -> Void
     private let onRefresh: () -> Void
+    private let onOpenWorktree: (GitWorktree) -> Void
+    private let onRevealWorktree: (GitWorktree) -> Void
+    private let onCopyWorktreePath: (GitWorktree) -> Void
+    private let onCreateWorktree: (String, String) -> Void
+    private let onRemoveWorktree: (GitWorktree) -> Void
 
     private var layout: GraphLayout {
         GraphLayoutEngine().layout(
-            commits: snapshot?.commits ?? [],
-            worktrees: snapshot?.worktrees ?? []
+            commits: filteredCommits,
+            worktrees: filteredWorktrees
         )
+    }
+
+    private var filteredCommits: [CommitNode] {
+        guard let snapshot, let activeFilter else { return snapshot?.commits ?? [] }
+        let matchingSHAs = matchingCommitSHAs(for: activeFilter, in: snapshot)
+        return snapshot.commits.filter { matchingSHAs.contains($0.sha) }
+    }
+
+    private var filteredWorktrees: [GitWorktree] {
+        guard let snapshot, let activeFilter else { return snapshot?.worktrees ?? [] }
+
+        switch activeFilter {
+        case .dirty:
+            return snapshot.worktrees.filter { $0.dirtyCount > 0 || $0.isLocked || $0.isDetached }
+        case .aheadBehind:
+            return snapshot.worktrees.filter { $0.aheadCount > 0 || $0.behindCount > 0 }
+        case .remoteBranches, .noWorktree:
+            let matchingSHAs = matchingCommitSHAs(for: activeFilter, in: snapshot)
+            return snapshot.worktrees.filter { matchingSHAs.contains($0.headSHA) }
+        }
     }
 
     public init(
@@ -27,16 +55,28 @@ public struct AppShellView: View {
         snapshot: RepositorySnapshot?,
         errorMessage: String?,
         onSelectRepository: @escaping (RepositoryRecord) -> Void,
+        onRemoveRepository: @escaping (RepositoryRecord) -> Void,
         onAddRepositoryPath: @escaping (String) -> Void,
-        onRefresh: @escaping () -> Void
+        onRefresh: @escaping () -> Void,
+        onOpenWorktree: @escaping (GitWorktree) -> Void,
+        onRevealWorktree: @escaping (GitWorktree) -> Void,
+        onCopyWorktreePath: @escaping (GitWorktree) -> Void,
+        onCreateWorktree: @escaping (String, String) -> Void,
+        onRemoveWorktree: @escaping (GitWorktree) -> Void
     ) {
         self.repositories = repositories
         self.selectedRepositoryID = selectedRepositoryID
         self.snapshot = snapshot
         self.errorMessage = errorMessage
         self.onSelectRepository = onSelectRepository
+        self.onRemoveRepository = onRemoveRepository
         self.onAddRepositoryPath = onAddRepositoryPath
         self.onRefresh = onRefresh
+        self.onOpenWorktree = onOpenWorktree
+        self.onRevealWorktree = onRevealWorktree
+        self.onCopyWorktreePath = onCopyWorktreePath
+        self.onCreateWorktree = onCreateWorktree
+        self.onRemoveWorktree = onRemoveWorktree
     }
 
     public var body: some View {
@@ -45,7 +85,9 @@ public struct AppShellView: View {
                 RepositorySidebarView(
                     repositories: repositories,
                     selectedID: selectedRepositoryID,
+                    activeFilter: $activeFilter,
                     onSelect: onSelectRepository,
+                    onRemove: onRemoveRepository,
                     onAdd: chooseRepository
                 )
                 .padding(14)
@@ -89,7 +131,16 @@ public struct AppShellView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             GlassPanel {
-                DetailPanelView(selectedCommit: selectedCommit)
+                DetailPanelView(
+                    snapshot: snapshot,
+                    selectedCommit: selectedCommit,
+                    selectedWorktree: selectedWorktree,
+                    onOpenWorktree: onOpenWorktree,
+                    onRevealWorktree: onRevealWorktree,
+                    onCopyWorktreePath: onCopyWorktreePath,
+                    onCreateWorktree: onCreateWorktree,
+                    onRemoveWorktree: onRemoveWorktree
+                )
                 .padding(14)
             }
             .frame(width: 280)
@@ -109,6 +160,8 @@ public struct AppShellView: View {
         )
         .onChange(of: selectedRepositoryID) { _, _ in
             selectedCommit = nil
+            selectedWorktree = nil
+            activeFilter = nil
         }
     }
 
@@ -117,8 +170,15 @@ public struct AppShellView: View {
             if layout.rows.isEmpty {
                 EmptyGraphState(hasRepositories: !repositories.isEmpty)
             } else {
-                CommitGraphView(layout: layout) { commit in
+                CommitGraphView(
+                    layout: layout,
+                    selectedWorktreeID: selectedWorktree.map(worktreeSourceID),
+                    onSelectWorktreeID: { sourceID in
+                        selectWorktree(sourceID: sourceID)
+                    }
+                ) { commit in
                     selectedCommit = commit
+                    selectedWorktree = nil
                 }
             }
         }
@@ -128,7 +188,11 @@ public struct AppShellView: View {
     private var worktreesContent: some View {
         Group {
             if let snapshot, !snapshot.worktrees.isEmpty {
-                WorktreesVisualView(worktrees: snapshot.worktrees)
+                WorktreesVisualView(
+                    worktrees: filteredWorktrees,
+                    selectedWorktreeID: selectedWorktree?.id,
+                    onSelectWorktree: selectWorktree
+                )
             } else {
                 EmptyWorktreesState(hasSnapshot: snapshot != nil)
             }
@@ -149,6 +213,35 @@ public struct AppShellView: View {
             onAddRepositoryPath(path)
         }
     }
+
+    private func selectWorktree(_ worktree: GitWorktree) {
+        selectedWorktree = worktree
+        selectedCommit = snapshot?.commits.first { $0.sha == worktree.headSHA }
+    }
+
+    private func selectWorktree(sourceID: String) {
+        guard let worktree = snapshot?.worktrees.first(where: { worktreeSourceID($0) == sourceID }) else {
+            return
+        }
+        selectWorktree(worktree)
+    }
+
+    private func worktreeSourceID(_ worktree: GitWorktree) -> String {
+        "worktree:\(worktree.id):\(worktree.path)"
+    }
+
+    private func matchingCommitSHAs(for filter: RepositoryQuickFilter, in snapshot: RepositorySnapshot) -> Set<String> {
+        switch filter {
+        case .dirty:
+            return Set(snapshot.worktrees.filter(\.needsAttention).map(\.headSHA))
+        case .remoteBranches:
+            return Set(snapshot.branches.filter(\.isRemoteOnly).map(\.headSHA))
+        case .noWorktree:
+            return Set(snapshot.branches.filter { !$0.hasWorktree }.map(\.headSHA))
+        case .aheadBehind:
+            return Set(snapshot.branches.filter { $0.aheadCount > 0 || $0.behindCount > 0 }.map(\.headSHA))
+        }
+    }
 }
 
 private enum RepositoryContentView: String, CaseIterable, Identifiable {
@@ -163,6 +256,41 @@ private enum RepositoryContentView: String, CaseIterable, Identifiable {
             "Graph"
         case .worktrees:
             "Worktrees"
+        }
+    }
+}
+
+public enum RepositoryQuickFilter: String, CaseIterable, Identifiable {
+    case dirty
+    case remoteBranches
+    case noWorktree
+    case aheadBehind
+
+    public var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dirty:
+            "Dirty"
+        case .remoteBranches:
+            "Remote"
+        case .noWorktree:
+            "No WT"
+        case .aheadBehind:
+            "Ahead/Behind"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .dirty:
+            "exclamationmark.triangle"
+        case .remoteBranches:
+            "cloud"
+        case .noWorktree:
+            "square.dashed"
+        case .aheadBehind:
+            "arrow.left.arrow.right"
         }
     }
 }

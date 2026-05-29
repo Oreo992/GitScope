@@ -1,3 +1,4 @@
+import AppKit
 import GitScopeCore
 import GitScopeUI
 import SwiftUI
@@ -11,15 +12,18 @@ final class AppModel: ObservableObject {
 
     private let store: RepositoryStore
     private let scanner: RepositoryScanner
+    private let worktreeOperator: WorktreeOperator
     private var scanTask: Task<Void, Never>?
     private var scanGeneration = 0
 
     init(
         store: RepositoryStore = RepositoryStore(),
-        scanner: RepositoryScanner = RepositoryScanner(runner: ShellGitCommandRunner())
+        scanner: RepositoryScanner = RepositoryScanner(runner: ShellGitCommandRunner()),
+        worktreeOperator: WorktreeOperator = WorktreeOperator(runner: ShellGitCommandRunner())
     ) {
         self.store = store
         self.scanner = scanner
+        self.worktreeOperator = worktreeOperator
 
         do {
             repositories = try store.load()
@@ -68,6 +72,72 @@ final class AppModel: ObservableObject {
             } catch {
                 guard isCurrentScan(generation) else { return }
                 snapshot = nil
+                errorMessage = String(describing: error)
+            }
+        }
+    }
+
+    func removeRepository(_ repository: RepositoryRecord) {
+        let removedSelectedRepository = repository.id == selectedRepositoryID
+        repositories.removeAll { $0.id == repository.id }
+
+        if removedSelectedRepository {
+            cancelScan()
+            scanGeneration += 1
+            selectedRepositoryID = repositories.first?.id
+            snapshot = nil
+        }
+
+        do {
+            try store.save(repositories)
+        } catch {
+            errorMessage = "Failed to save repositories: \(error)"
+        }
+
+        if removedSelectedRepository, selectedRepositoryID != nil {
+            refreshSelected()
+        }
+    }
+
+    func openWorktree(_ worktree: GitWorktree) {
+        worktreeOperator.openPath(worktree.path)
+    }
+
+    func revealWorktree(_ worktree: GitWorktree) {
+        worktreeOperator.revealInFinder(path: worktree.path)
+    }
+
+    func copyWorktreePath(_ worktree: GitWorktree) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(worktree.path, forType: .string)
+    }
+
+    func createWorktree(branchName: String, path: String) {
+        guard let root = snapshot?.record.rootPath else { return }
+        let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedPath.isEmpty else {
+            errorMessage = "Choose a target path before creating a worktree."
+            return
+        }
+
+        Task {
+            do {
+                try await worktreeOperator.create(repositoryRoot: root, branchName: branchName, path: trimmedPath)
+                refreshSelected()
+            } catch {
+                errorMessage = String(describing: error)
+            }
+        }
+    }
+
+    func removeWorktree(_ worktree: GitWorktree) {
+        guard let root = snapshot?.record.rootPath else { return }
+
+        Task {
+            do {
+                try await worktreeOperator.remove(worktree: worktree, repositoryRoot: root)
+                refreshSelected()
+            } catch {
                 errorMessage = String(describing: error)
             }
         }
@@ -162,11 +232,29 @@ struct AppRootView: View {
             onSelectRepository: { repository in
                 model.selectRepository(repository)
             },
+            onRemoveRepository: { repository in
+                model.removeRepository(repository)
+            },
             onAddRepositoryPath: { path in
                 model.addRepository(path: path)
             },
             onRefresh: {
                 model.refreshSelected()
+            },
+            onOpenWorktree: { worktree in
+                model.openWorktree(worktree)
+            },
+            onRevealWorktree: { worktree in
+                model.revealWorktree(worktree)
+            },
+            onCopyWorktreePath: { worktree in
+                model.copyWorktreePath(worktree)
+            },
+            onCreateWorktree: { branchName, path in
+                model.createWorktree(branchName: branchName, path: path)
+            },
+            onRemoveWorktree: { worktree in
+                model.removeWorktree(worktree)
             }
         )
     }

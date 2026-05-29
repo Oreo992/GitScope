@@ -13,6 +13,9 @@ public struct RepositoryScanner: Sendable {
         "branch",
         "--format=%(refname)%00%(objectname)%00%(upstream)%00%(HEAD)"
     ]
+    public static func aheadBehindArguments(localRef: String, upstreamRef: String) -> [String] {
+        ["rev-list", "--left-right", "--count", "\(localRef)...\(upstreamRef)"]
+    }
 
     private let runner: GitCommandRunning
 
@@ -57,8 +60,14 @@ public struct RepositoryScanner: Sendable {
         let branchRows = try parseBranchRows(
             try await runner.runGit(arguments: Self.branchArguments, workingDirectory: root)
         )
+        let aheadBehindByBranch = await readAheadBehind(branchRows: branchRows, workingDirectory: root)
 
-        let branches = buildBranchStatuses(branchRows: branchRows, worktrees: worktrees)
+        let branches = buildBranchStatuses(
+            branchRows: branchRows,
+            worktrees: worktrees,
+            commits: commits,
+            aheadBehindByBranch: aheadBehindByBranch
+        )
         record.defaultBranch = branches.first(where: { $0.branchName == "main" })?.branchName
             ?? branches.first(where: { $0.branchName == "master" })?.branchName
 
@@ -70,23 +79,51 @@ public struct RepositoryScanner: Sendable {
         )
     }
 
-    private func buildBranchStatuses(branchRows: [BranchRow], worktrees: [GitWorktree]) -> [BranchStatus] {
+    private func readAheadBehind(
+        branchRows: [BranchRow],
+        workingDirectory: String
+    ) async -> [String: AheadBehind] {
+        var counts: [String: AheadBehind] = [:]
+
+        for row in branchRows {
+            guard let upstreamRef = row.upstreamRef else { continue }
+            let arguments = Self.aheadBehindArguments(localRef: row.localRef, upstreamRef: upstreamRef)
+            guard let output = try? await runner.runGit(arguments: arguments, workingDirectory: workingDirectory),
+                  let aheadBehind = parseAheadBehind(output)
+            else {
+                continue
+            }
+
+            counts[row.branchName] = aheadBehind
+        }
+
+        return counts
+    }
+
+    private func buildBranchStatuses(
+        branchRows: [BranchRow],
+        worktrees: [GitWorktree],
+        commits: [CommitNode],
+        aheadBehindByBranch: [String: AheadBehind]
+    ) -> [BranchStatus] {
         let worktreeByBranch = Dictionary(uniqueKeysWithValues: worktrees.compactMap { worktree -> (String, GitWorktree)? in
             guard let branchName = worktree.branchName else { return nil }
             return (branchName, worktree)
         })
+        let localBranchNames = Set(branchRows.map(\.branchName))
 
-        return branchRows
-            .map { row in
+        var statuses = branchRows
+            .map { row -> BranchStatus in
                 let worktree = worktreeByBranch[row.branchName]
+                let aheadBehind = aheadBehindByBranch[row.branchName]
 
                 return BranchStatus(
                     branchName: row.branchName,
                     localRef: row.localRef,
                     upstreamRef: row.upstreamRef,
                     headSHA: row.headSHA,
-                    aheadCount: worktree?.aheadCount ?? 0,
-                    behindCount: worktree?.behindCount ?? 0,
+                    aheadCount: aheadBehind?.aheadCount ?? worktree?.aheadCount ?? 0,
+                    behindCount: aheadBehind?.behindCount ?? worktree?.behindCount ?? 0,
                     hasWorktree: worktree != nil,
                     worktreePath: worktree?.path,
                     dirtyCount: worktree?.dirtyCount ?? 0,
@@ -95,9 +132,37 @@ public struct RepositoryScanner: Sendable {
                     isLocalOnly: row.upstreamRef == nil
                 )
             }
-            .sorted {
-                $0.branchName.localizedStandardCompare($1.branchName) == .orderedAscending
+
+        for commit in commits {
+            for remoteRef in commit.refs where remoteRef.kind == .remoteBranch {
+                guard shouldIncludeRemoteOnlyBranch(remoteRef.name, localBranchNames: localBranchNames),
+                      !statuses.contains(where: { $0.branchName == remoteRef.name })
+                else {
+                    continue
+                }
+
+                statuses.append(
+                    BranchStatus(
+                        branchName: remoteRef.name,
+                        localRef: nil,
+                        upstreamRef: remoteRef.name,
+                        headSHA: commit.sha,
+                        aheadCount: 0,
+                        behindCount: 0,
+                        hasWorktree: false,
+                        worktreePath: nil,
+                        dirtyCount: 0,
+                        isCurrent: false,
+                        isRemoteOnly: true,
+                        isLocalOnly: false
+                    )
+                )
             }
+        }
+
+        return statuses.sorted {
+            $0.branchName.localizedStandardCompare($1.branchName) == .orderedAscending
+        }
     }
 
     private func parseBranchRows(_ output: String) throws -> [BranchRow] {
@@ -120,6 +185,32 @@ public struct RepositoryScanner: Sendable {
                 )
             }
     }
+
+    private func parseAheadBehind(_ output: String) -> AheadBehind? {
+        let fields = output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0 == "\t" || $0 == " " })
+
+        guard fields.count == 2,
+              let aheadCount = Int(fields[0]),
+              let behindCount = Int(fields[1])
+        else {
+            return nil
+        }
+
+        return AheadBehind(aheadCount: aheadCount, behindCount: behindCount)
+    }
+
+    private func shouldIncludeRemoteOnlyBranch(_ remoteName: String, localBranchNames: Set<String>) -> Bool {
+        guard !remoteName.contains(" -> "), !remoteName.hasSuffix("/HEAD") else { return false }
+
+        let components = remoteName.split(separator: "/", maxSplits: 1).map(String.init)
+        guard components.count == 2 else {
+            return !localBranchNames.contains(remoteName)
+        }
+
+        return !localBranchNames.contains(components[1])
+    }
 }
 
 private struct BranchRow: Sendable {
@@ -128,6 +219,11 @@ private struct BranchRow: Sendable {
     var headSHA: String
     var upstreamRef: String?
     var isCurrent: Bool
+}
+
+private struct AheadBehind: Sendable {
+    var aheadCount: Int
+    var behindCount: Int
 }
 
 private enum RepositoryScannerError: Error, CustomStringConvertible, Equatable, Sendable {

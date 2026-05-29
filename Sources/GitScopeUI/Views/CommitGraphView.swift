@@ -5,10 +5,19 @@ public struct CommitGraphView: View {
     private let graphWidth: CGFloat = 112
     private let rowHeight: CGFloat = 66
     private let layout: GraphLayout
+    private let selectedWorktreeID: String?
+    private let onSelectWorktreeID: (String) -> Void
     private let onSelectCommit: (CommitNode) -> Void
 
-    public init(layout: GraphLayout, onSelectCommit: @escaping (CommitNode) -> Void) {
+    public init(
+        layout: GraphLayout,
+        selectedWorktreeID: String?,
+        onSelectWorktreeID: @escaping (String) -> Void,
+        onSelectCommit: @escaping (CommitNode) -> Void
+    ) {
         self.layout = layout
+        self.selectedWorktreeID = selectedWorktreeID
+        self.onSelectWorktreeID = onSelectWorktreeID
         self.onSelectCommit = onSelectCommit
     }
 
@@ -22,14 +31,16 @@ public struct CommitGraphView: View {
 
                 VStack(spacing: 0) {
                     ForEach(layout.rows) { row in
-                        Button {
+                        rowContent(row)
+                            .frame(height: rowHeight)
+                            .contentShape(Rectangle())
+                            .background(
+                                rowHasSelectedWorktree(row) ? Color.white.opacity(0.10) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            )
+                            .onTapGesture {
                             onSelectCommit(row.commit)
-                        } label: {
-                            rowContent(row)
-                                .frame(height: rowHeight)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                            }
 
                         Divider()
                             .opacity(0.18)
@@ -116,7 +127,7 @@ public struct CommitGraphView: View {
                 }
                 .foregroundStyle(.secondary)
 
-                badgeStrip(row.refBadges + row.worktreeBadges)
+                badgeStrip(worktreeBadges: row.worktreeBadges, refBadges: row.refBadges)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
@@ -124,14 +135,30 @@ public struct CommitGraphView: View {
         .padding(.horizontal, 10)
     }
 
-    private func badgeStrip(_ badges: [GraphBadge]) -> some View {
-        HStack(spacing: 6) {
-            ForEach(Array(badges.prefix(4))) { badge in
+    private func badgeStrip(worktreeBadges: [GraphBadge], refBadges: [GraphBadge]) -> some View {
+        let visibleRefLimit = max(0, 4 - worktreeBadges.count)
+        let visibleRefs = Array(refBadges.prefix(visibleRefLimit))
+        let hiddenCount = refBadges.count - visibleRefs.count
+
+        return HStack(spacing: 6) {
+            ForEach(worktreeBadges) { badge in
+                Button {
+                    if let sourceID = badge.sourceID {
+                        onSelectWorktreeID(sourceID)
+                    }
+                } label: {
+                    StatusBadge(graphBadge: badge)
+                }
+                .buttonStyle(.plain)
+                .help("Show worktree details")
+            }
+
+            ForEach(visibleRefs) { badge in
                 StatusBadge(graphBadge: badge)
             }
 
-            if badges.count > 4 {
-                StatusBadge(label: "+\(badges.count - 4)", style: .count)
+            if hiddenCount > 0 {
+                StatusBadge(label: "+\(hiddenCount)", style: .count)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,6 +181,9 @@ public struct CommitGraphView: View {
     }
 
     private func nodeColor(for row: GraphRow) -> Color {
+        if rowHasSelectedWorktree(row) {
+            return .white
+        }
         if row.worktreeBadges.contains(where: { $0.kind == .lockedWorktree }) {
             return .red
         }
@@ -164,5 +194,10 @@ public struct CommitGraphView: View {
             return .blue
         }
         return .teal
+    }
+
+    private func rowHasSelectedWorktree(_ row: GraphRow) -> Bool {
+        guard let selectedWorktreeID else { return false }
+        return row.worktreeBadges.contains { $0.sourceID == selectedWorktreeID }
     }
 }

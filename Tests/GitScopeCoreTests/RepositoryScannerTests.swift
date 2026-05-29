@@ -25,6 +25,13 @@ final class RepositoryScannerTests: XCTestCase {
             refs/heads/main\(branchSeparator)abc123\(branchSeparator)refs/remotes/origin/main\(branchSeparator)*
             refs/heads/feature/demo\(branchSeparator)def456\(branchSeparator)\(branchSeparator)
             """,
+            GitCommandKey(
+                workingDirectory: "/repo",
+                arguments: RepositoryScanner.aheadBehindArguments(
+                    localRef: "refs/heads/main",
+                    upstreamRef: "refs/remotes/origin/main"
+                )
+            ): "0\t0\n",
             GitCommandKey(workingDirectory: "/repo", arguments: ["status", "--porcelain=v2", "--branch"]): """
             # branch.oid abc123
             # branch.head main
@@ -120,6 +127,20 @@ final class RepositoryScannerTests: XCTestCase {
             refs/heads/main\(branchSeparator)abc123\(branchSeparator)refs/remotes/origin/main\(branchSeparator)*
             refs/heads/feature/demo\(branchSeparator)abc123\(branchSeparator)refs/remotes/origin/feature/demo\(branchSeparator)
             """,
+            GitCommandKey(
+                workingDirectory: "/repo",
+                arguments: RepositoryScanner.aheadBehindArguments(
+                    localRef: "refs/heads/main",
+                    upstreamRef: "refs/remotes/origin/main"
+                )
+            ): "0\t0\n",
+            GitCommandKey(
+                workingDirectory: "/repo",
+                arguments: RepositoryScanner.aheadBehindArguments(
+                    localRef: "refs/heads/feature/demo",
+                    upstreamRef: "refs/remotes/origin/feature/demo"
+                )
+            ): "1\t2\n",
             GitCommandKey(workingDirectory: "/repo", arguments: ["status", "--porcelain=v2", "--branch"]): """
             # branch.oid abc123
             # branch.head main
@@ -149,6 +170,67 @@ final class RepositoryScannerTests: XCTestCase {
         XCTAssertEqual(feature.aheadCount, 1)
         XCTAssertEqual(feature.behindCount, 2)
         XCTAssertEqual(feature.worktreePath, "/repo-feature")
+    }
+
+    func testScanAddsRemoteOnlyBranchesAndAheadBehindForBranchesWithoutWorktrees() async throws {
+        let separator = GitParser.fieldSeparator
+        let branchSeparator = "\0"
+        let runner = FakeGitCommandRunner(outputs: [
+            GitCommandKey(workingDirectory: "/repo", arguments: ["rev-parse", "--show-toplevel"]): "/repo\n",
+            GitCommandKey(workingDirectory: "/repo", arguments: ["worktree", "list", "--porcelain"]): """
+            worktree /repo
+            HEAD main123
+            branch refs/heads/main
+
+            """,
+            GitCommandKey(workingDirectory: "/repo", arguments: RepositoryScanner.logArguments): """
+            main123\(separator)feature123 remote123\(separator)Jane\(separator)jane@example.com\(separator)1760000000\(separator)refs/heads/main, refs/remotes/origin/main\(separator)main commit
+            feature123\(separator)\(separator)Oreo\(separator)oreo@example.com\(separator)1759999900\(separator)refs/heads/feature/no-worktree, refs/remotes/origin/feature/no-worktree\(separator)local branch without worktree
+            remote123\(separator)\(separator)Oreo\(separator)oreo@example.com\(separator)1759999800\(separator)refs/remotes/origin/remote-only\(separator)remote only branch
+            """,
+            GitCommandKey(workingDirectory: "/repo", arguments: RepositoryScanner.branchArguments): """
+            refs/heads/main\(branchSeparator)main123\(branchSeparator)refs/remotes/origin/main\(branchSeparator)*
+            refs/heads/feature/no-worktree\(branchSeparator)feature123\(branchSeparator)refs/remotes/origin/feature/no-worktree\(branchSeparator)
+            """,
+            GitCommandKey(
+                workingDirectory: "/repo",
+                arguments: RepositoryScanner.aheadBehindArguments(
+                    localRef: "refs/heads/main",
+                    upstreamRef: "refs/remotes/origin/main"
+                )
+            ): "0\t0\n",
+            GitCommandKey(
+                workingDirectory: "/repo",
+                arguments: RepositoryScanner.aheadBehindArguments(
+                    localRef: "refs/heads/feature/no-worktree",
+                    upstreamRef: "refs/remotes/origin/feature/no-worktree"
+                )
+            ): "3\t2\n",
+            GitCommandKey(workingDirectory: "/repo", arguments: ["status", "--porcelain=v2", "--branch"]): """
+            # branch.oid main123
+            # branch.head main
+            # branch.upstream origin/main
+            # branch.ab +0 -0
+            """
+        ])
+
+        let scanner = RepositoryScanner(runner: runner)
+        let snapshot = try await scanner.scan(path: "/repo")
+
+        let noWorktree = try XCTUnwrap(snapshot.branches.first { $0.branchName == "feature/no-worktree" })
+        XCTAssertFalse(noWorktree.hasWorktree)
+        XCTAssertEqual(noWorktree.aheadCount, 3)
+        XCTAssertEqual(noWorktree.behindCount, 2)
+        XCTAssertFalse(noWorktree.isLocalOnly)
+        XCTAssertFalse(noWorktree.isRemoteOnly)
+
+        let remoteOnly = try XCTUnwrap(snapshot.branches.first { $0.branchName == "origin/remote-only" })
+        XCTAssertTrue(remoteOnly.isRemoteOnly)
+        XCTAssertFalse(remoteOnly.isLocalOnly)
+        XCTAssertFalse(remoteOnly.hasWorktree)
+        XCTAssertNil(remoteOnly.localRef)
+        XCTAssertEqual(remoteOnly.upstreamRef, "origin/remote-only")
+        XCTAssertEqual(remoteOnly.headSHA, "remote123")
     }
 
     func testBranchArgumentsProduceExpandedNulDelimiterWithLiveGit() async throws {
