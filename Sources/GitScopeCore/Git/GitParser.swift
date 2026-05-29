@@ -132,7 +132,7 @@ public enum GitParser {
                 guard fields.count == 7 else {
                     throw GitParseError.malformedCommit(row)
                 }
-                guard let authoredTimestamp = TimeInterval(fields[4]) else {
+                guard let authoredTimestamp = TimeInterval(fields[4]), authoredTimestamp.isFinite else {
                     throw GitParseError.malformedCommit(row)
                 }
 
@@ -198,6 +198,10 @@ public enum GitParser {
 
         if raw.hasPrefix("refs/tags/") {
             return [GitRef(name: normalizeRef(raw), kind: .tag)]
+        }
+
+        if raw.hasPrefix("refs/") {
+            return [GitRef(name: normalizeRef(raw), kind: .other)]
         }
 
         if raw.hasPrefix("origin/") {

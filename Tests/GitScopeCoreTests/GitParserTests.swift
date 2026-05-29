@@ -95,6 +95,13 @@ final class GitParserTests: XCTestCase {
         XCTAssertEqual(refs.map(\.kind), [.head, .localBranch, .tag, .remoteBranch, .localBranch])
     }
 
+    func testParseRefsTreatsUnknownFullRefsAsOther() {
+        let refs = GitParser.parseRefs("refs/stash, refs/pull/1/head")
+
+        XCTAssertEqual(refs.map(\.name), ["refs/stash", "refs/pull/1/head"])
+        XCTAssertEqual(refs.map(\.kind), [.other, .other])
+    }
+
     func testNormalizeRefOnlyStripsKnownPrefixesAtStart() {
         XCTAssertEqual(GitParser.normalizeRef("refs/heads/feature/demo"), "feature/demo")
         XCTAssertEqual(GitParser.normalizeRef("nested/refs/heads/main"), "nested/refs/heads/main")
@@ -103,6 +110,15 @@ final class GitParserTests: XCTestCase {
     func testParseCommitsThrowsForInvalidTimestamp() {
         let separator = GitParser.fieldSeparator
         let row = "abc123\(separator)\(separator)Jane\(separator)jane@example.com\(separator)not-a-timestamp\(separator)refs/heads/main\(separator)bad timestamp"
+
+        XCTAssertThrowsError(try GitParser.parseCommits(row)) { error in
+            XCTAssertEqual(error as? GitParseError, .malformedCommit(row))
+        }
+    }
+
+    func testParseCommitsThrowsForNonFiniteTimestamp() {
+        let separator = GitParser.fieldSeparator
+        let row = "abc123\(separator)\(separator)Jane\(separator)jane@example.com\(separator)nan\(separator)refs/heads/main\(separator)bad timestamp"
 
         XCTAssertThrowsError(try GitParser.parseCommits(row)) { error in
             XCTAssertEqual(error as? GitParseError, .malformedCommit(row))
