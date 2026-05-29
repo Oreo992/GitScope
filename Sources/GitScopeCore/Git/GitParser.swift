@@ -53,10 +53,12 @@ public enum GitParser {
                     throw GitParseError.malformedWorktree(block)
                 }
 
+                guard let headLine = lines.first(where: { $0.hasPrefix("HEAD ") }) else {
+                    throw GitParseError.malformedWorktree(block)
+                }
+
                 let path = String(pathLine.dropFirst("worktree ".count))
-                let headSHA = lines
-                    .first(where: { $0.hasPrefix("HEAD ") })
-                    .map { String($0.dropFirst("HEAD ".count)) } ?? ""
+                let headSHA = String(headLine.dropFirst("HEAD ".count))
                 let branchName = lines
                     .first(where: { $0.hasPrefix("branch ") })
                     .map { normalizeRef(String($0.dropFirst("branch ".count))) }
@@ -130,13 +132,16 @@ public enum GitParser {
                 guard fields.count == 7 else {
                     throw GitParseError.malformedCommit(row)
                 }
+                guard let authoredTimestamp = TimeInterval(fields[4]) else {
+                    throw GitParseError.malformedCommit(row)
+                }
 
                 return CommitNode(
                     sha: fields[0],
                     parentSHAs: fields[1].split(separator: " ").map(String.init),
                     authorName: fields[2],
                     authorEmail: fields[3],
-                    authoredDate: Date(timeIntervalSince1970: TimeInterval(fields[4]) ?? 0),
+                    authoredDate: Date(timeIntervalSince1970: authoredTimestamp),
                     subject: fields[6],
                     refs: parseRefs(fields[5])
                 )
@@ -148,20 +153,12 @@ public enum GitParser {
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-            .map { raw in
-                if raw == "HEAD" {
-                    return GitRef(name: "HEAD", kind: .head)
+            .flatMap { raw -> [GitRef] in
+                if raw.hasPrefix("HEAD -> ") {
+                    let target = String(raw.dropFirst("HEAD -> ".count))
+                    return [GitRef(name: "HEAD", kind: .head)] + parseDecoration(target)
                 }
-                if raw.hasPrefix("refs/heads/") {
-                    return GitRef(name: normalizeRef(raw), kind: .localBranch)
-                }
-                if raw.hasPrefix("refs/remotes/") {
-                    return GitRef(name: normalizeRef(raw), kind: .remoteBranch)
-                }
-                if raw.hasPrefix("refs/tags/") {
-                    return GitRef(name: normalizeRef(raw), kind: .tag)
-                }
-                return GitRef(name: raw, kind: .other)
+                return parseDecoration(raw)
             }
     }
 
@@ -177,5 +174,30 @@ public enum GitParser {
             || line.hasPrefix("2 ")
             || line.hasPrefix("u ")
             || line.hasPrefix("? ")
+    }
+
+    private static func parseDecoration(_ raw: String) -> [GitRef] {
+        if raw == "HEAD" {
+            return [GitRef(name: "HEAD", kind: .head)]
+        }
+
+        if raw.hasPrefix("tag: ") {
+            let tag = String(raw.dropFirst("tag: ".count))
+            return [GitRef(name: normalizeRef(tag), kind: .tag)]
+        }
+
+        if raw.hasPrefix("refs/heads/") {
+            return [GitRef(name: normalizeRef(raw), kind: .localBranch)]
+        }
+
+        if raw.hasPrefix("refs/remotes/") {
+            return [GitRef(name: normalizeRef(raw), kind: .remoteBranch)]
+        }
+
+        if raw.hasPrefix("refs/tags/") {
+            return [GitRef(name: normalizeRef(raw), kind: .tag)]
+        }
+
+        return [GitRef(name: raw, kind: .other)]
     }
 }

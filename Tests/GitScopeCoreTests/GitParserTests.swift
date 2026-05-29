@@ -72,4 +72,39 @@ final class GitParserTests: XCTestCase {
         XCTAssertEqual(commits[0].subject, "Merge branch feature")
         XCTAssertEqual(commits[1].refs.first?.kind, .localBranch)
     }
+
+    func testParseRefsHandlesHeadArrowDecoration() {
+        let refs = GitParser.parseRefs("HEAD -> refs/heads/main, refs/remotes/origin/main")
+
+        XCTAssertEqual(refs.map(\.name), ["HEAD", "main", "origin/main"])
+        XCTAssertEqual(refs.map(\.kind), [.head, .localBranch, .remoteBranch])
+    }
+
+    func testParseRefsHandlesTagPrefixDecoration() {
+        let refs = GitParser.parseRefs("tag: refs/tags/v1")
+
+        XCTAssertEqual(refs, [
+            GitRef(name: "v1", kind: .tag)
+        ])
+    }
+
+    func testParseCommitsThrowsForInvalidTimestamp() {
+        let separator = GitParser.fieldSeparator
+        let row = "abc123\(separator)\(separator)Jane\(separator)jane@example.com\(separator)not-a-timestamp\(separator)refs/heads/main\(separator)bad timestamp"
+
+        XCTAssertThrowsError(try GitParser.parseCommits(row)) { error in
+            XCTAssertEqual(error as? GitParseError, .malformedCommit(row))
+        }
+    }
+
+    func testParseWorktreesThrowsForMissingHead() {
+        let block = """
+        worktree /repo
+        branch refs/heads/main
+        """
+
+        XCTAssertThrowsError(try GitParser.parseWorktrees(block)) { error in
+            XCTAssertEqual(error as? GitParseError, .malformedWorktree(block))
+        }
+    }
 }
