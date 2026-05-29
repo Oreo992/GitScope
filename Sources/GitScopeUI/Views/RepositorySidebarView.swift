@@ -26,51 +26,108 @@ public struct RepositorySidebarView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Text("Repositories")
-                    .font(.headline)
+        VStack(alignment: .leading, spacing: 18) {
+            header
+            filters
+            repositoryList
+
+            Spacer(minLength: 0)
+
+            safeOperationsNote
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(GitScopeTheme.activeSoft)
+                    Image(systemName: "point.3.filled.connected.trianglepath.dotted")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(GitScopeTheme.active)
+                }
+                .frame(width: 32, height: 32)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("GitScope")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(GitScopeTheme.ink)
+                    Text("Worktree topology")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(GitScopeTheme.muted)
+                }
+
                 Spacer()
+
                 Button(action: onAdd) {
                     Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 24, height: 24)
+                        .font(.system(size: 13, weight: .bold))
+                        .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .help("Add repository")
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SidebarStat(value: "\(repositories.count)", label: "repos")
+                SidebarStat(value: activeFilter == nil ? "all" : activeFilter?.title ?? "all", label: "filter")
+            }
+        }
+    }
+
+    private var filters: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
                 Text("Filters")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 82), spacing: 6)], spacing: 6) {
-                    ForEach(RepositoryQuickFilter.allCases) { filter in
-                        Button {
-                            activeFilter = activeFilter == filter ? nil : filter
-                        } label: {
-                            Label(filter.title, systemImage: filter.iconName)
-                                .font(.caption2.weight(.semibold))
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, minHeight: 26)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(activeFilter == filter ? .white : .secondary)
-                        .background(
-                            activeFilter == filter ? Color.white.opacity(0.18) : Color.white.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(activeFilter == filter ? Color.white.opacity(0.26) : Color.white.opacity(0.08), lineWidth: 1)
-                        )
+                    .foregroundStyle(GitScopeTheme.muted)
+                Spacer()
+                if activeFilter != nil {
+                    Button("Clear") {
+                        activeFilter = nil
                     }
+                    .font(.caption2.weight(.semibold))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(GitScopeTheme.active)
                 }
             }
 
-            VStack(spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 7)], spacing: 7) {
+                ForEach(RepositoryQuickFilter.allCases) { filter in
+                    Button {
+                        activeFilter = activeFilter == filter ? nil : filter
+                    } label: {
+                        Label(filter.title, systemImage: filter.iconName)
+                            .font(.caption2.weight(.semibold))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(activeFilter == filter ? GitScopeTheme.ink : GitScopeTheme.muted)
+                    .background(
+                        activeFilter == filter ? GitScopeTheme.activeSoft.opacity(0.92) : GitScopeTheme.panelRaised.opacity(0.46),
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .stroke(activeFilter == filter ? GitScopeTheme.active.opacity(0.46) : Color.white.opacity(0.06), lineWidth: 1)
+                    )
+                }
+            }
+        }
+    }
+
+    private var repositoryList: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Repositories")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(GitScopeTheme.muted)
+
+            if repositories.isEmpty {
+                emptyRepositoryPrompt
+            } else {
                 ForEach(repositories) { repository in
                     Button {
                         onSelect(repository)
@@ -87,53 +144,110 @@ public struct RepositorySidebarView: View {
                     }
                 }
             }
-
-            Spacer(minLength: 0)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Local Repositories")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Text("Add a repository to scan branches and worktrees.")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 
-    private func repositoryRow(_ repository: RepositoryRecord) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+    private var safeOperationsNote: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 7) {
-                Circle()
-                    .fill(selectedID == repository.id ? Color.green : Color.secondary.opacity(0.45))
-                    .frame(width: 8, height: 8)
-                Text(repository.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                Image(systemName: "shield.lefthalf.filled")
+                    .foregroundStyle(GitScopeTheme.worktree)
+                Text("Safe local inspection")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(GitScopeTheme.ink)
+            }
+            Text("No push, pull, merge, rebase, reset, or branch deletion controls.")
+                .font(.caption2)
+                .foregroundStyle(GitScopeTheme.muted)
+                .lineLimit(3)
+        }
+        .padding(11)
+        .background(GitScopeTheme.field.opacity(0.66), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
+    }
+
+    private func repositoryRow(_ repository: RepositoryRecord) -> some View {
+        let isSelected = selectedID == repository.id
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(isSelected ? GitScopeTheme.active : GitScopeTheme.faint)
+                    .frame(width: 8, height: 18)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(repository.displayName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(GitScopeTheme.ink)
+                        .lineLimit(1)
+
+                    Text(repository.defaultBranch ?? "unscanned")
+                        .font(.caption2.monospaced().weight(.medium))
+                        .foregroundStyle(isSelected ? GitScopeTheme.active : GitScopeTheme.muted)
+                        .lineLimit(1)
+                }
             }
 
             Text(repository.rootPath)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(GitScopeTheme.muted)
                 .lineLimit(2)
                 .truncationMode(.middle)
-
-            if let defaultBranch = repository.defaultBranch {
-                StatusBadge(label: defaultBranch, style: .localBranch)
-            }
         }
-        .padding(10)
+        .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            selectedID == repository.id ? Color.white.opacity(0.14) : Color.white.opacity(0.04),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            isSelected ? GitScopeTheme.activeSoft.opacity(0.76) : GitScopeTheme.panelRaised.opacity(0.40),
+            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(selectedID == repository.id ? Color.white.opacity(0.18) : Color.clear, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .stroke(isSelected ? GitScopeTheme.active.opacity(0.42) : Color.white.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    private var emptyRepositoryPrompt: some View {
+        Button(action: onAdd) {
+            VStack(alignment: .leading, spacing: 9) {
+                Image(systemName: "folder.badge.plus")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(GitScopeTheme.active)
+                Text("Add a local repository")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(GitScopeTheme.ink)
+                Text("Graph, branches, remotes, and worktrees will appear after the first scan.")
+                    .font(.caption2)
+                    .foregroundStyle(GitScopeTheme.muted)
+                    .lineLimit(3)
+            }
+            .padding(13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(GitScopeTheme.field.opacity(0.72), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct SidebarStat: View {
+    let value: String
+    let label: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.caption.monospacedDigit().weight(.bold))
+                .foregroundStyle(GitScopeTheme.ink)
+                .lineLimit(1)
+            Text(label)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(GitScopeTheme.muted)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GitScopeTheme.field.opacity(0.64), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
     }
 }

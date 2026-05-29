@@ -18,7 +18,7 @@ public struct WorktreesVisualView: View {
 
     public var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 252), spacing: 14)], spacing: 14) {
                 ForEach(worktrees) { worktree in
                     Button {
                         onSelectWorktree(worktree)
@@ -26,18 +26,19 @@ public struct WorktreesVisualView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: worktree.needsAttention ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                                    .foregroundStyle(worktree.needsAttention ? .orange : .green)
+                                    .foregroundStyle(worktree.needsAttention ? GitScopeTheme.warning : GitScopeTheme.worktree)
                                     .font(.system(size: 16, weight: .semibold))
 
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(title(for: worktree))
-                                        .font(.headline)
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(GitScopeTheme.ink)
                                         .lineLimit(1)
                                         .truncationMode(.middle)
 
                                     Text(worktree.path)
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(GitScopeTheme.muted)
                                         .lineLimit(2)
                                         .truncationMode(.middle)
                                 }
@@ -57,20 +58,20 @@ public struct WorktreesVisualView: View {
 
                             Text(shortSHA(worktree.headSHA))
                                 .font(.caption.monospaced().weight(.medium))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(GitScopeTheme.faint)
                         }
-                        .padding(12)
+                        .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .background(backgroundColor(for: worktree), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(backgroundColor(for: worktree), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(selectedWorktreeID == worktree.id ? Color.white.opacity(0.34) : Color.white.opacity(0.12), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .stroke(selectedWorktreeID == worktree.id ? GitScopeTheme.worktree.opacity(0.48) : Color.white.opacity(0.08), lineWidth: 1)
                     )
                 }
             }
-            .padding(2)
+            .padding(16)
         }
     }
 
@@ -82,7 +83,7 @@ public struct WorktreesVisualView: View {
     }
 
     private func backgroundColor(for worktree: GitWorktree) -> Color {
-        selectedWorktreeID == worktree.id ? Color.white.opacity(0.13) : Color.white.opacity(0.07)
+        selectedWorktreeID == worktree.id ? GitScopeTheme.worktree.opacity(0.14) : GitScopeTheme.panelRaised.opacity(0.48)
     }
 }
 

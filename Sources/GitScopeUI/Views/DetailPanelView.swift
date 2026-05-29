@@ -42,9 +42,15 @@ public struct DetailPanelView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Details")
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 9) {
+                Image(systemName: "sidebar.right")
+                    .foregroundStyle(GitScopeTheme.active)
+                Text("Inspector")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(GitScopeTheme.ink)
+                Spacer()
+            }
 
             if let worktree = selectedWorktree {
                 worktreeDetails(worktree)
@@ -99,6 +105,7 @@ public struct DetailPanelView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(worktreeTitle(worktree))
                     .font(.title3.weight(.semibold))
+                    .foregroundStyle(GitScopeTheme.ink)
                     .lineLimit(2)
                     .truncationMode(.middle)
 
@@ -178,6 +185,9 @@ public struct DetailPanelView: View {
             }
             .buttonStyle(.bordered)
         }
+        .padding(12)
+        .background(GitScopeTheme.field.opacity(0.56), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
     }
 
     private func branchDetails(_ context: BranchDisplayContext) -> some View {
@@ -187,6 +197,7 @@ public struct DetailPanelView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(status.branchName)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(GitScopeTheme.ink)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 8)
@@ -213,12 +224,16 @@ public struct DetailPanelView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
+        .padding(12)
+        .background(GitScopeTheme.panelRaised.opacity(0.42), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
     }
 
     private func commitDetails(_ commit: CommitNode) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(commit.subject)
                 .font(selectedWorktree == nil ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
+                .foregroundStyle(GitScopeTheme.ink)
                 .lineLimit(4)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -256,19 +271,36 @@ public struct DetailPanelView: View {
                 }
             }
         }
+        .padding(12)
+        .background(GitScopeTheme.field.opacity(0.38), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.055), lineWidth: 1))
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "point.3.connected.trianglepath.dotted")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-            Text("Select a commit or worktree to inspect graph context and actions.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(4)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(GitScopeTheme.field.opacity(0.68))
+                Image(systemName: "point.3.connected.trianglepath.dotted")
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(GitScopeTheme.active)
+            }
+            .frame(width: 54, height: 54)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Select graph context")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(GitScopeTheme.ink)
+                Text("Commit rows, branch badges, and worktree badges reveal different actions here.")
+                    .font(.caption)
+                    .foregroundStyle(GitScopeTheme.muted)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .padding(12)
+        .background(GitScopeTheme.panelRaised.opacity(0.42), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
     }
 
     private func createWorktreeSheet(branch: BranchStatus) -> some View {
@@ -299,10 +331,10 @@ public struct DetailPanelView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(GitScopeTheme.faint)
             Text(value)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(GitScopeTheme.muted)
                 .lineLimit(2)
                 .truncationMode(.middle)
         }

@@ -2,8 +2,8 @@ import GitScopeCore
 import SwiftUI
 
 public struct CommitGraphView: View {
-    private let graphWidth: CGFloat = 112
-    private let rowHeight: CGFloat = 66
+    private let graphWidth: CGFloat = 126
+    private let rowHeight: CGFloat = 70
     private let layout: GraphLayout
     private let selectedWorktreeID: String?
     private let selectedBranchContext: BranchDisplayContext?
@@ -32,7 +32,7 @@ public struct CommitGraphView: View {
             ZStack(alignment: .topLeading) {
                 graphCanvas
                     .frame(width: graphWidth, height: canvasHeight)
-                    .padding(.leading, 10)
+                    .padding(.leading, 14)
                     .allowsHitTesting(false)
 
                 VStack(spacing: 0) {
@@ -41,20 +41,21 @@ public struct CommitGraphView: View {
                             .frame(height: rowHeight)
                             .contentShape(Rectangle())
                             .background(
-                                rowIsHighlighted(row) ? Color.white.opacity(0.10) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                rowBackground(for: row),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                             )
                             .onTapGesture {
-                            onSelectCommit(row.commit)
+                                onSelectCommit(row.commit)
                             }
 
                         Divider()
-                            .opacity(0.18)
-                            .padding(.leading, graphWidth + 12)
+                            .background(GitScopeTheme.stroke.opacity(0.32))
+                            .padding(.leading, graphWidth + 16)
                     }
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 8)
+            .padding(.trailing, 10)
         }
     }
 
@@ -96,18 +97,18 @@ public struct CommitGraphView: View {
                     )
                     path.addLine(to: to)
                 }
-                context.stroke(path, with: .color(edgeColor(for: edge).opacity(0.72)), lineWidth: 2)
+                context.stroke(path, with: .color(edgeColor(for: edge).opacity(edgeIsHighlighted(edge) ? 0.92 : 0.54)), lineWidth: edgeIsHighlighted(edge) ? 3 : 2)
             }
 
             for (index, row) in layout.rows.enumerated() {
                 let x = laneX(row.lane, originX: originX, laneWidth: laneWidth, width: size.width)
                 let y = rowY(index)
-                let glow = Path(ellipseIn: CGRect(x: x - 9, y: y - 9, width: 18, height: 18))
-                context.fill(glow, with: .color(nodeColor(for: row).opacity(0.28)))
+                let glow = Path(ellipseIn: CGRect(x: x - 10, y: y - 10, width: 20, height: 20))
+                context.fill(glow, with: .color(nodeColor(for: row).opacity(rowIsHighlighted(row) ? 0.40 : 0.20)))
 
-                let node = Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10))
+                let node = Path(ellipseIn: CGRect(x: x - 5.5, y: y - 5.5, width: 11, height: 11))
                 context.fill(node, with: .color(nodeColor(for: row)))
-                context.stroke(node, with: .color(.white.opacity(0.7)), lineWidth: 1)
+                context.stroke(node, with: .color(GitScopeTheme.ink.opacity(0.72)), lineWidth: 1)
             }
         }
     }
@@ -120,7 +121,7 @@ public struct CommitGraphView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(row.commit.subject)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(GitScopeTheme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -131,7 +132,7 @@ public struct CommitGraphView: View {
                         .font(.caption)
                         .lineLimit(1)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(GitScopeTheme.muted)
 
                 badgeStrip(worktreeBadges: row.worktreeBadges, refBadges: row.refBadges)
             }
@@ -195,26 +196,34 @@ public struct CommitGraphView: View {
     }
 
     private func edgeColor(for edge: GraphEdge) -> Color {
-        edge.fromLane == edge.toLane ? .blue : .cyan
+        if edgeIsHighlighted(edge) {
+            return GitScopeTheme.worktree
+        }
+        return edge.fromLane == edge.toLane ? GitScopeTheme.branch : GitScopeTheme.active
     }
 
     private func nodeColor(for row: GraphRow) -> Color {
         if rowHasSelectedWorktree(row) {
-            return .white
+            return GitScopeTheme.ink
         }
         if selectedBranchContext?.highlightedCommitSHAs.contains(row.commit.sha) == true {
-            return .mint
+            return GitScopeTheme.worktree
         }
         if row.worktreeBadges.contains(where: { $0.kind == .lockedWorktree }) {
-            return .red
+            return GitScopeTheme.danger
         }
         if row.worktreeBadges.contains(where: { $0.kind == .dirtyWorktree }) {
-            return .orange
+            return GitScopeTheme.warning
         }
         if row.worktreeBadges.isEmpty {
-            return .blue
+            return GitScopeTheme.branch
         }
-        return .teal
+        return GitScopeTheme.worktree
+    }
+
+    private func edgeIsHighlighted(_ edge: GraphEdge) -> Bool {
+        guard let highlightedCommitSHAs = selectedBranchContext?.highlightedCommitSHAs else { return false }
+        return highlightedCommitSHAs.contains(edge.fromSHA) && highlightedCommitSHAs.contains(edge.toSHA)
     }
 
     private func rowHasSelectedWorktree(_ row: GraphRow) -> Bool {
@@ -225,6 +234,16 @@ public struct CommitGraphView: View {
     private func rowIsHighlighted(_ row: GraphRow) -> Bool {
         rowHasSelectedWorktree(row)
             || selectedBranchContext?.highlightedCommitSHAs.contains(row.commit.sha) == true
+    }
+
+    private func rowBackground(for row: GraphRow) -> Color {
+        if rowHasSelectedWorktree(row) {
+            return GitScopeTheme.worktree.opacity(0.12)
+        }
+        if selectedBranchContext?.highlightedCommitSHAs.contains(row.commit.sha) == true {
+            return GitScopeTheme.activeSoft.opacity(0.42)
+        }
+        return Color.clear
     }
 
     private func refIsHighlighted(_ badge: GraphBadge) -> Bool {

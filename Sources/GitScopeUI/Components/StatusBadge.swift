@@ -70,29 +70,29 @@ private extension StatusBadge.Style {
     var palette: BadgePalette {
         switch self {
         case .head:
-            BadgePalette(background: Color(red: 0.20, green: 0.26, blue: 0.78))
+            BadgePalette(background: Color(red: 0.20, green: 0.28, blue: 0.72))
         case .localBranch:
-            BadgePalette(background: Color(red: 0.06, green: 0.31, blue: 0.72))
+            BadgePalette(background: GitScopeTheme.branch)
         case .remoteBranch:
-            BadgePalette(background: Color(red: 0.38, green: 0.17, blue: 0.67))
+            BadgePalette(background: GitScopeTheme.remote)
         case .tag:
-            BadgePalette(background: Color(red: 0.03, green: 0.42, blue: 0.22))
+            BadgePalette(background: Color(red: 0.18, green: 0.48, blue: 0.26))
         case .otherRef:
-            BadgePalette(background: Color(red: 0.02, green: 0.38, blue: 0.45))
+            BadgePalette(background: Color(red: 0.12, green: 0.38, blue: 0.45))
         case .cleanWorktree:
-            BadgePalette(background: Color(red: 0.02, green: 0.43, blue: 0.39))
+            BadgePalette(background: GitScopeTheme.worktree)
         case .dirtyWorktree:
-            BadgePalette(background: Color(red: 0.70, green: 0.28, blue: 0.02))
+            BadgePalette(background: GitScopeTheme.warning)
         case .lockedWorktree:
-            BadgePalette(background: Color(red: 0.62, green: 0.07, blue: 0.10))
+            BadgePalette(background: GitScopeTheme.danger)
         case .detachedWorktree:
-            BadgePalette(background: Color(red: 0.26, green: 0.30, blue: 0.36))
+            BadgePalette(background: Color(red: 0.31, green: 0.35, blue: 0.42))
         case .ahead:
-            BadgePalette(background: Color(red: 0.05, green: 0.28, blue: 0.62))
+            BadgePalette(background: Color(red: 0.12, green: 0.42, blue: 0.82))
         case .behind:
-            BadgePalette(background: Color(red: 0.34, green: 0.15, blue: 0.58))
+            BadgePalette(background: Color(red: 0.47, green: 0.28, blue: 0.74))
         case .count:
-            BadgePalette(background: Color(red: 0.23, green: 0.26, blue: 0.32))
+            BadgePalette(background: Color(red: 0.22, green: 0.26, blue: 0.31))
         }
     }
 }
