@@ -25,7 +25,7 @@ swift build
 
 ## Fixture Repo
 
-Create a disposable repository with a root commit, feature branch, merge commit, dirty worktree, and detached worktree:
+Create a disposable repository with local and remote branch states, upstream tracking, ahead/behind history, a dirty worktree, a detached worktree, and a locked worktree:
 
 ```bash
 scripts/create-fixtures.sh /tmp/gitscope-fixtures
@@ -34,6 +34,14 @@ scripts/create-fixtures.sh /tmp/gitscope-fixtures
 Then add `/tmp/gitscope-fixtures/repo` in the app.
 
 The script removes and recreates the fixture root on each run, so do not point it at a directory with data you want to keep.
+
+To include a larger performance fixture, set the commit count explicitly:
+
+```bash
+GITSCOPE_PERF_COMMITS=500 scripts/create-fixtures.sh /tmp/gitscope-fixtures
+```
+
+You can also use `scripts/create-fixtures.sh /tmp/gitscope-fixtures --perf` to create the default 500-commit performance repository at `/tmp/gitscope-fixtures/repo-perf`.
 
 ## Manual Verification
 
