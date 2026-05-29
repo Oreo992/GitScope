@@ -131,7 +131,7 @@ public struct CommitGraphView: View {
             }
 
             if badges.count > 4 {
-                StatusBadge(label: "+\(badges.count - 4)", tint: .secondary)
+                StatusBadge(label: "+\(badges.count - 4)", style: .count)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

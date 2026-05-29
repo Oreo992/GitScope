@@ -80,23 +80,23 @@ private struct FlowBadgeStack: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(refs) { ref in
-                StatusBadge(label: ref.name, tint: tint(for: ref.kind))
+                StatusBadge(label: ref.name, style: style(for: ref.kind))
             }
         }
     }
 
-    private func tint(for kind: GitRef.Kind) -> Color {
+    private func style(for kind: GitRef.Kind) -> StatusBadge.Style {
         switch kind {
         case .head:
-            .indigo
+            .head
         case .localBranch:
-            .blue
+            .localBranch
         case .remoteBranch:
-            .purple
+            .remoteBranch
         case .tag:
-            .green
+            .tag
         case .other:
-            .cyan
+            .otherRef
         }
     }
 }

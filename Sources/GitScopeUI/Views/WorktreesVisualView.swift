@@ -33,13 +33,13 @@ public struct WorktreesVisualView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
-                            StatusBadge(label: worktree.statusSummary, tint: worktree.statusTint)
+                            StatusBadge(label: worktree.statusSummary, style: worktree.statusStyle)
                             HStack(spacing: 6) {
                                 if worktree.aheadCount > 0 {
-                                    StatusBadge(label: "ahead \(worktree.aheadCount)", tint: .blue)
+                                    StatusBadge(label: "ahead \(worktree.aheadCount)", style: .ahead)
                                 }
                                 if worktree.behindCount > 0 {
-                                    StatusBadge(label: "behind \(worktree.behindCount)", tint: .purple)
+                                    StatusBadge(label: "behind \(worktree.behindCount)", style: .behind)
                                 }
                             }
                         }
@@ -69,16 +69,16 @@ public struct WorktreesVisualView: View {
 }
 
 private extension GitWorktree {
-    var statusTint: Color {
+    var statusStyle: StatusBadge.Style {
         if isLocked {
-            return .red
+            return .lockedWorktree
         }
         if isDetached {
-            return .gray
+            return .detachedWorktree
         }
         if dirtyCount > 0 {
-            return .orange
+            return .dirtyWorktree
         }
-        return .green
+        return .cleanWorktree
     }
 }

@@ -80,7 +80,7 @@ public struct RepositorySidebarView: View {
                 .truncationMode(.middle)
 
             if let defaultBranch = repository.defaultBranch {
-                StatusBadge(label: defaultBranch, tint: .blue)
+                StatusBadge(label: defaultBranch, style: .localBranch)
             }
         }
         .padding(10)
