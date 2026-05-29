@@ -72,7 +72,7 @@ final class AppModel: ObservableObject {
             } catch {
                 guard isCurrentScan(generation) else { return }
                 snapshot = nil
-                errorMessage = String(describing: error)
+                errorMessage = userFacingScanError(error, attemptedPath: path)
             }
         }
     }
@@ -207,7 +207,7 @@ final class AppModel: ObservableObject {
 
                 let message = String(describing: error)
                 snapshot = nil
-                errorMessage = message
+                errorMessage = userFacingScanError(error, attemptedPath: selectedPath)
                 repositories[index].lastError = message
                 do {
                     try store.save(repositories)
@@ -239,6 +239,17 @@ final class AppModel: ObservableObject {
         scanGeneration == generation
             && selectedRepositoryID == selectedID
             && repositories.contains { $0.id == selectedID && $0.rootPath == selectedPath }
+    }
+
+    private func userFacingScanError(_ error: Error, attemptedPath: String) -> String {
+        if let gitError = error as? GitCommandError,
+           gitError.arguments == ["rev-parse", "--show-toplevel"],
+           gitError.stderr.localizedCaseInsensitiveContains("not a git repository") {
+            let folderName = URL(fileURLWithPath: attemptedPath).lastPathComponent
+            return "\(folderName) is not a Git repository. Choose a repository root or one of its worktrees."
+        }
+
+        return String(describing: error)
     }
 }
 

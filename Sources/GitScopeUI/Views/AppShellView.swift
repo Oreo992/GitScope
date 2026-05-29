@@ -128,7 +128,7 @@ public struct AppShellView: View {
                         .padding(.top, 14)
                         .padding(.bottom, 12)
 
-                    if let errorMessage {
+                    if let errorMessage, selectedRepositoryID != nil {
                         ErrorBanner(message: errorMessage)
                             .padding(.horizontal, 16)
                             .padding(.bottom, 10)
@@ -229,7 +229,12 @@ public struct AppShellView: View {
     private var graphContent: some View {
         Group {
             if layout.rows.isEmpty {
-                EmptyGraphState(hasRepositories: !repositories.isEmpty, onAdd: chooseRepository, onRefresh: onRefresh)
+                EmptyGraphState(
+                    hasRepositories: !repositories.isEmpty,
+                    errorMessage: selectedRepositoryID == nil ? errorMessage : nil,
+                    onAdd: chooseRepository,
+                    onRefresh: onRefresh
+                )
             } else {
                 CommitGraphView(
                     layout: layout,
@@ -482,6 +487,7 @@ private struct ErrorBanner: View {
 
 private struct EmptyGraphState: View {
     let hasRepositories: Bool
+    let errorMessage: String?
     let onAdd: () -> Void
     let onRefresh: () -> Void
 
@@ -514,6 +520,25 @@ private struct EmptyGraphState: View {
                         .font(.caption)
                         .foregroundStyle(GitScopeTheme.faint)
                 }
+            }
+
+            if let errorMessage {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(GitScopeTheme.warning)
+                    Text(errorMessage)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(GitScopeTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: 480, alignment: .leading)
+                .background(GitScopeTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(GitScopeTheme.warning.opacity(0.26), lineWidth: 1)
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
