@@ -81,7 +81,7 @@ public struct AppShellView: View {
                     if selectedView == .graph {
                         graphContent
                     } else {
-                        WorktreesVisualView(worktrees: snapshot?.worktrees ?? [])
+                        worktreesContent
                     }
                 }
                 .padding(14)
@@ -125,6 +125,17 @@ public struct AppShellView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var worktreesContent: some View {
+        Group {
+            if let snapshot, !snapshot.worktrees.isEmpty {
+                WorktreesVisualView(worktrees: snapshot.worktrees)
+            } else {
+                EmptyWorktreesState(hasSnapshot: snapshot != nil)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func chooseRepository() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -153,6 +164,22 @@ private enum RepositoryContentView: String, CaseIterable, Identifiable {
         case .worktrees:
             "Worktrees"
         }
+    }
+}
+
+private struct EmptyWorktreesState: View {
+    let hasSnapshot: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: hasSnapshot ? "square.stack.3d.up" : "arrow.clockwise")
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(hasSnapshot ? "No worktrees found for this repository." : "Scan a repository to view worktrees.")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
