@@ -47,8 +47,10 @@ final class AppModel: ObservableObject {
     }
 
     func addRepository(path: String) {
-        let generation = beginScan()
-        selectedRepositoryID = nil
+        cancelScan()
+        scanGeneration += 1
+        errorMessage = nil
+        let generation = scanGeneration
 
         scanTask = Task {
             do {
@@ -66,13 +68,12 @@ final class AppModel: ObservableObject {
                 do {
                     try store.save(repositories)
                 } catch {
-                    errorMessage = "Failed to save repository: \(error)"
+                    errorMessage = "保存仓库失败：\(error)"
                 }
             } catch is CancellationError {
             } catch {
                 guard isCurrentScan(generation) else { return }
-                snapshot = nil
-                errorMessage = userFacingScanError(error, attemptedPath: path)
+                errorMessage = "无法添加仓库：\(userFacingScanError(error, attemptedPath: path))"
             }
         }
     }
@@ -91,7 +92,7 @@ final class AppModel: ObservableObject {
         do {
             try store.save(repositories)
         } catch {
-            errorMessage = "Failed to save repositories: \(error)"
+            errorMessage = "保存仓库列表失败：\(error)"
         }
 
         if removedSelectedRepository, selectedRepositoryID != nil {
@@ -120,7 +121,7 @@ final class AppModel: ObservableObject {
         guard let root = snapshot?.record.rootPath else { return }
         let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedPath.isEmpty else {
-            errorMessage = "Choose a target path before creating a worktree."
+            errorMessage = "请先选择工作树目标路径。"
             return
         }
 
@@ -198,7 +199,7 @@ final class AppModel: ObservableObject {
                 do {
                     try store.save(repositories)
                 } catch {
-                    errorMessage = "Failed to save refreshed repository: \(error)"
+                    errorMessage = "保存刷新后的仓库失败：\(error)"
                 }
             } catch is CancellationError {
             } catch {
@@ -212,7 +213,7 @@ final class AppModel: ObservableObject {
                 do {
                     try store.save(repositories)
                 } catch {
-                    errorMessage = "\(message)\nFailed to save repository error state: \(error)"
+                    errorMessage = "\(message)\n保存仓库错误状态失败：\(error)"
                 }
             }
         }
@@ -243,10 +244,20 @@ final class AppModel: ObservableObject {
 
     private func userFacingScanError(_ error: Error, attemptedPath: String) -> String {
         if let gitError = error as? GitCommandError,
+           gitError.exitCode == 66 {
+            return "路径无法访问：\(attemptedPath)"
+        }
+
+        if let gitError = error as? GitCommandError,
            gitError.arguments == ["rev-parse", "--show-toplevel"],
            gitError.stderr.localizedCaseInsensitiveContains("not a git repository") {
             let folderName = URL(fileURLWithPath: attemptedPath).lastPathComponent
-            return "\(folderName) is not a Git repository. Choose a repository root or one of its worktrees."
+            return "\(folderName) 不是 Git 仓库。请选择仓库根目录或某个工作树目录。"
+        }
+
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain, nsError.code == NSFileNoSuchFileError {
+            return "路径无法访问：\(attemptedPath)"
         }
 
         return String(describing: error)

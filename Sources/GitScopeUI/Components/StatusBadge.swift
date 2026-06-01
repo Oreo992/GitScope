@@ -12,6 +12,7 @@ public struct StatusBadge: View {
         case dirtyWorktree
         case lockedWorktree
         case detachedWorktree
+        case prunableWorktree
         case ahead
         case behind
         case count
@@ -87,6 +88,8 @@ private extension StatusBadge.Style {
             BadgePalette(background: GitScopeTheme.danger)
         case .detachedWorktree:
             BadgePalette(background: Color(red: 0.31, green: 0.35, blue: 0.42))
+        case .prunableWorktree:
+            BadgePalette(background: Color(red: 0.46, green: 0.31, blue: 0.20))
         case .ahead:
             BadgePalette(background: Color(red: 0.12, green: 0.42, blue: 0.82))
         case .behind:
@@ -118,6 +121,8 @@ private extension GraphBadge.Kind {
             .lockedWorktree
         case .detachedWorktree:
             .detachedWorktree
+        case .prunableWorktree:
+            .prunableWorktree
         }
     }
 }

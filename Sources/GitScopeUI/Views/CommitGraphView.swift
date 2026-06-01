@@ -2,8 +2,8 @@ import GitScopeCore
 import SwiftUI
 
 public struct CommitGraphView: View {
-    private let graphWidth: CGFloat = 126
-    private let rowHeight: CGFloat = 70
+    private let graphWidth: CGFloat = 104
+    private let rowHeight: CGFloat = 64
     private let layout: GraphLayout
     private let selectedWorktreeID: String?
     private let selectedBranchContext: BranchDisplayContext?
@@ -134,32 +134,21 @@ public struct CommitGraphView: View {
                 }
                 .foregroundStyle(GitScopeTheme.muted)
 
-                badgeStrip(worktreeBadges: row.worktreeBadges, refBadges: row.refBadges)
+                refBadgeStrip(row.refBadges)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
+
+            worktreePinStrip(row.worktreeBadges)
         }
         .padding(.horizontal, 10)
     }
 
-    private func badgeStrip(worktreeBadges: [GraphBadge], refBadges: [GraphBadge]) -> some View {
-        let visibleRefLimit = max(0, 4 - worktreeBadges.count)
-        let visibleRefs = Array(refBadges.prefix(visibleRefLimit))
+    private func refBadgeStrip(_ refBadges: [GraphBadge]) -> some View {
+        let visibleRefs = Array(refBadges.prefix(3))
         let hiddenCount = refBadges.count - visibleRefs.count
 
         return HStack(spacing: 6) {
-            ForEach(worktreeBadges) { badge in
-                Button {
-                    if let sourceID = badge.sourceID {
-                        onSelectWorktreeID(sourceID)
-                    }
-                } label: {
-                    StatusBadge(graphBadge: badge)
-                }
-                .buttonStyle(.plain)
-                .help("Show worktree details")
-            }
-
             ForEach(visibleRefs) { badge in
                 Button {
                     onSelectRefBadge(badge)
@@ -181,6 +170,54 @@ public struct CommitGraphView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func worktreePinStrip(_ badges: [GraphBadge]) -> some View {
+        if !badges.isEmpty {
+            VStack(alignment: .trailing, spacing: 5) {
+                ForEach(Array(badges.prefix(2))) { badge in
+                    Button {
+                        if let sourceID = badge.sourceID {
+                            onSelectWorktreeID(sourceID)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: worktreeIcon(for: badge))
+                                .font(.system(size: 10, weight: .bold))
+                            Text(badge.label)
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .foregroundStyle(worktreeForeground(for: badge))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .frame(maxWidth: 188, alignment: .leading)
+                        .background(
+                            Capsule()
+                                .fill(worktreeColor(for: badge).opacity(rowPinIsSelected(badge) ? 0.34 : 0.16))
+                        )
+                        .overlay(
+                            Capsule()
+                                .stroke(worktreeColor(for: badge).opacity(rowPinIsSelected(badge) ? 0.78 : 0.32), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("查看工作树详情")
+                }
+
+                if badges.count > 2 {
+                    Text("+\(badges.count - 2)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(GitScopeTheme.muted)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(GitScopeTheme.panelRaised.opacity(0.68)))
+                }
+            }
+            .frame(width: 196, alignment: .trailing)
+        }
     }
 
     private var canvasHeight: CGFloat {
@@ -211,6 +248,9 @@ public struct CommitGraphView: View {
         }
         if row.worktreeBadges.contains(where: { $0.kind == .lockedWorktree }) {
             return GitScopeTheme.danger
+        }
+        if row.worktreeBadges.contains(where: { $0.kind == .prunableWorktree }) {
+            return GitScopeTheme.warning
         }
         if row.worktreeBadges.contains(where: { $0.kind == .dirtyWorktree }) {
             return GitScopeTheme.warning
@@ -254,8 +294,44 @@ public struct CommitGraphView: View {
         switch badge.kind {
         case .localBranch, .remoteBranch:
             true
-        case .head, .tag, .otherRef, .worktree, .dirtyWorktree, .lockedWorktree, .detachedWorktree:
+        case .head, .tag, .otherRef, .worktree, .dirtyWorktree, .lockedWorktree, .detachedWorktree, .prunableWorktree:
             false
         }
+    }
+
+    private func rowPinIsSelected(_ badge: GraphBadge) -> Bool {
+        badge.sourceID == selectedWorktreeID
+    }
+
+    private func worktreeIcon(for badge: GraphBadge) -> String {
+        switch badge.kind {
+        case .dirtyWorktree:
+            "circle.fill"
+        case .lockedWorktree:
+            "lock.fill"
+        case .detachedWorktree:
+            "link"
+        case .prunableWorktree:
+            "exclamationmark.triangle.fill"
+        default:
+            "mappin.circle.fill"
+        }
+    }
+
+    private func worktreeColor(for badge: GraphBadge) -> Color {
+        switch badge.kind {
+        case .dirtyWorktree, .prunableWorktree:
+            GitScopeTheme.warning
+        case .lockedWorktree:
+            GitScopeTheme.danger
+        case .detachedWorktree:
+            GitScopeTheme.faint
+        default:
+            GitScopeTheme.worktree
+        }
+    }
+
+    private func worktreeForeground(for badge: GraphBadge) -> Color {
+        rowPinIsSelected(badge) ? GitScopeTheme.ink : worktreeColor(for: badge)
     }
 }

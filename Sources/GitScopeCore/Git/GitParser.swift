@@ -65,6 +65,7 @@ public enum GitParser {
                 let isBare = lines.contains("bare")
                 let isDetached = lines.contains("detached") || branchName == nil
                 let lockedLine = lines.first(where: { $0 == "locked" || $0.hasPrefix("locked ") })
+                let prunableLine = lines.first(where: { $0 == "prunable" || $0.hasPrefix("prunable ") })
                 let lockReason = lockedLine.flatMap { line -> String? in
                     guard line.hasPrefix("locked ") else { return nil }
                     return String(line.dropFirst("locked ".count))
@@ -78,11 +79,12 @@ public enum GitParser {
                     isBare: isBare,
                     isDetached: isDetached,
                     isLocked: lockedLine != nil,
+                    isPrunable: prunableLine != nil,
                     lockReason: lockReason,
                     dirtyCount: 0,
                     aheadCount: 0,
                     behindCount: 0,
-                    statusSummary: "Not scanned"
+                    statusSummary: prunableLine == nil ? "未扫描" : "路径失效"
                 )
             }
     }

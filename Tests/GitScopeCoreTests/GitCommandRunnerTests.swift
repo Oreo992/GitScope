@@ -57,6 +57,26 @@ final class GitCommandRunnerTests: XCTestCase {
         }
     }
 
+    func testShellRunnerThrowsGitCommandErrorForMissingWorkingDirectory() async throws {
+        let workingDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("missing-\(UUID().uuidString)", isDirectory: true)
+        let arguments = ["rev-parse", "--show-toplevel"]
+        let runner = ShellGitCommandRunner()
+
+        do {
+            _ = try await runner.runGit(arguments: arguments, workingDirectory: workingDirectory.path)
+            XCTFail("Expected missing working directory to throw GitCommandError")
+        } catch let error as GitCommandError {
+            XCTAssertEqual(error.workingDirectory, workingDirectory.path)
+            XCTAssertEqual(error.arguments, arguments)
+            XCTAssertNotEqual(error.exitCode, 0)
+            XCTAssertTrue(error.stderr.contains("无法启动 git"))
+            XCTAssertTrue(error.stderr.contains(workingDirectory.path))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
     private func makeTemporaryGitRepository() throws -> URL {
         let url = try makeTemporaryDirectory()
         let process = Process()

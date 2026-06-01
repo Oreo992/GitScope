@@ -1,58 +1,56 @@
 # GitScope
 
-GitScope is a native macOS SwiftUI app for visualizing local Git branches, commit topology, and worktrees.
+GitScope is a native macOS app for understanding local Git repositories with multiple branches and worktrees.
 
-The current version focuses on local inspection: saved repositories, Git scanning, commit graph rendering, and branch and worktree badges in the macOS app.
+It focuses on one job: make commit topology, branch labels, remote refs, and worktree state visible without reading terminal output.
+
+## Features
+
+- Native SwiftUI macOS app
+- Visual commit graph with branch and remote badges
+- Worktree markers shown directly on the graph
+- Clean, dirty, detached, locked, ahead/behind, and missing worktree states
+- Minimal worktree overview for quickly checking branch, path, and status
+- Safe local actions only: open, reveal, copy path, create worktree, and remove clean worktree
+
+GitScope does not run push, pull, merge, rebase, reset, stash, or branch deletion commands.
 
 ## Requirements
 
 - macOS 14 or newer
-- Swift 6
-- Git CLI available on `PATH`
+- Xcode Command Line Tools
+- Git available on `PATH`
 
-## Run
+## Run From Source
 
 ```bash
 swift run GitScope
 ```
 
-## Install as a Mac App
-
-Build and install a signed local app bundle into `~/Applications`:
+## Build And Install
 
 ```bash
 scripts/build-app.sh --install --open
 ```
 
-The script creates `.build/GitScope.app`, signs it ad hoc, copies it to `~/Applications/GitScope.app`, and optionally opens it.
+The script builds a release app bundle, signs it ad hoc, installs it to `/Applications/GitScope.app` when possible, and opens it.
 
 ## Test
 
 ```bash
 swift test
-swift build
 ```
 
-## Fixture Repo
+## Fixture Repository
 
-Create a disposable repository with local and remote branch states, upstream tracking, ahead/behind history, a dirty worktree, a detached worktree, and a locked worktree:
+Create a disposable repository for testing graph and worktree states:
 
 ```bash
 scripts/create-fixtures.sh /tmp/gitscope-fixtures
 ```
 
-Then add `/tmp/gitscope-fixtures/repo` in the app.
+Then add `/tmp/gitscope-fixtures/repo` inside GitScope.
 
-The script removes and recreates the fixture root on each run, so do not point it at a directory with data you want to keep.
+## License
 
-To include a larger performance fixture, set the commit count explicitly:
-
-```bash
-GITSCOPE_PERF_COMMITS=500 scripts/create-fixtures.sh /tmp/gitscope-fixtures
-```
-
-You can also use `scripts/create-fixtures.sh /tmp/gitscope-fixtures --perf` to create the default 500-commit performance repository at `/tmp/gitscope-fixtures/repo-perf`.
-
-## Manual Verification
-
-See [docs/manual-test.md](docs/manual-test.md) for a focused smoke-test checklist.
+MIT

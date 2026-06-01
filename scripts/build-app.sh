@@ -6,7 +6,10 @@ PRODUCT_NAME="GitScope"
 BUNDLE_ID="com.oreo.GitScope"
 BUILD_DIR="$ROOT_DIR/.build/release"
 APP_DIR="$ROOT_DIR/.build/${PRODUCT_NAME}.app"
-INSTALL_DIR="${HOME}/Applications"
+INSTALL_DIR="${GITSCOPE_INSTALL_DIR:-/Applications}"
+if [[ ! -w "$INSTALL_DIR" ]]; then
+  INSTALL_DIR="${HOME}/Applications"
+fi
 
 usage() {
   cat <<USAGE
@@ -85,15 +88,21 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+xattr -cr "$APP_DIR" 2>/dev/null || true
 codesign --force --deep --sign - "$APP_DIR" >/dev/null
 
 TARGET_APP="$APP_DIR"
 if [[ "$INSTALL" -eq 1 ]]; then
   mkdir -p "$INSTALL_DIR"
   rm -rf "$INSTALL_DIR/${PRODUCT_NAME}.app"
-  cp -R "$APP_DIR" "$INSTALL_DIR/${PRODUCT_NAME}.app"
+  ditto --noqtn "$APP_DIR" "$INSTALL_DIR/${PRODUCT_NAME}.app"
   TARGET_APP="$INSTALL_DIR/${PRODUCT_NAME}.app"
 fi
+
+xattr -cr "$TARGET_APP" 2>/dev/null || true
+xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
+xattr -dr com.apple.provenance "$TARGET_APP" 2>/dev/null || true
+"/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister" -f "$TARGET_APP" 2>/dev/null || true
 
 if [[ "$OPEN_APP" -eq 1 ]]; then
   open "$TARGET_APP"

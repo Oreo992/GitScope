@@ -52,6 +52,7 @@ public struct GitWorktree: Equatable, Identifiable, Sendable {
     public var isBare: Bool
     public var isDetached: Bool
     public var isLocked: Bool
+    public var isPrunable: Bool
     public var lockReason: String?
     public var dirtyCount: Int
     public var aheadCount: Int
@@ -66,6 +67,7 @@ public struct GitWorktree: Equatable, Identifiable, Sendable {
         isBare: Bool,
         isDetached: Bool,
         isLocked: Bool,
+        isPrunable: Bool = false,
         lockReason: String?,
         dirtyCount: Int,
         aheadCount: Int,
@@ -79,6 +81,7 @@ public struct GitWorktree: Equatable, Identifiable, Sendable {
         self.isBare = isBare
         self.isDetached = isDetached
         self.isLocked = isLocked
+        self.isPrunable = isPrunable
         self.lockReason = lockReason
         self.dirtyCount = dirtyCount
         self.aheadCount = aheadCount
@@ -87,15 +90,16 @@ public struct GitWorktree: Equatable, Identifiable, Sendable {
     }
 
     public var badgeLabel: String {
-        var parts = ["WT \(branchName ?? shortSHA(headSHA))"]
-        if dirtyCount > 0 { parts.append("dirty \(dirtyCount)") }
-        if isLocked { parts.append("locked") }
-        if isDetached { parts.append("detached") }
+        var parts = ["工作树 \(branchName ?? shortSHA(headSHA))"]
+        if dirtyCount > 0 { parts.append("变更 \(dirtyCount)") }
+        if isLocked { parts.append("锁定") }
+        if isPrunable { parts.append("失效") }
+        if isDetached { parts.append("游离") }
         return parts.joined(separator: " · ")
     }
 
     public var needsAttention: Bool {
-        dirtyCount > 0 || isLocked || isDetached || behindCount > 0
+        dirtyCount > 0 || isLocked || isPrunable || isDetached || behindCount > 0
     }
 }
 

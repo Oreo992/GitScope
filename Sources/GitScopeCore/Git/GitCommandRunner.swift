@@ -61,7 +61,17 @@ public struct ShellGitCommandRunner: GitCommandRunning {
             process.standardOutput = stdout
             process.standardError = stderr
 
-            try process.run()
+            do {
+                try process.run()
+            } catch {
+                throw GitCommandError(
+                    command: arguments.joined(separator: " "),
+                    workingDirectory: workingDirectory,
+                    arguments: arguments,
+                    exitCode: 66,
+                    stderr: "无法启动 git。请确认路径存在且有权限访问：\(workingDirectory)。\(error.localizedDescription)"
+                )
+            }
             process.waitUntilExit()
 
             try stdout.close()

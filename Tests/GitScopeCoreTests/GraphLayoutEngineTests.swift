@@ -16,13 +16,13 @@ final class GraphLayoutEngineTests: XCTestCase {
             dirtyCount: 2,
             aheadCount: 1,
             behindCount: 0,
-            statusSummary: "2 changed"
+            statusSummary: "2 项变更"
         )
 
         let layout = GraphLayoutEngine().layout(commits: commits, worktrees: [worktree])
 
         XCTAssertEqual(layout.rows.count, 3)
-        XCTAssertEqual(layout.rows[1].worktreeBadges.map(\.label), ["WT feature/demo · dirty 2"])
+        XCTAssertEqual(layout.rows[1].worktreeBadges.map(\.label), ["feature/demo · 2 变更"])
         XCTAssertTrue(layout.edges.contains { $0.fromSHA == "c3" && $0.toSHA == "c2" })
         XCTAssertTrue(layout.edges.contains { $0.fromSHA == "c3" && $0.toSHA == "c1" })
     }
@@ -243,7 +243,7 @@ final class GraphLayoutEngineTests: XCTestCase {
             dirtyCount: dirtyCount,
             aheadCount: 0,
             behindCount: 0,
-            statusSummary: dirtyCount == 0 ? "Clean" : "\(dirtyCount) changed"
+            statusSummary: dirtyCount == 0 ? "干净" : "\(dirtyCount) 项变更"
         )
     }
 }

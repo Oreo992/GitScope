@@ -58,7 +58,7 @@ final class RepositoryScannerTests: XCTestCase {
         XCTAssertEqual(snapshot.worktrees[1].dirtyCount, 1)
         XCTAssertEqual(snapshot.worktrees[1].aheadCount, 2)
         XCTAssertEqual(snapshot.worktrees[1].behindCount, 1)
-        XCTAssertEqual(snapshot.worktrees[1].statusSummary, "1 changed")
+        XCTAssertEqual(snapshot.worktrees[1].statusSummary, "1 项变更")
         XCTAssertEqual(snapshot.commits.count, 2)
 
         XCTAssertTrue(snapshot.branches.contains { branch in
@@ -73,6 +73,50 @@ final class RepositoryScannerTests: XCTestCase {
                 && !branch.isCurrent
                 && branch.isLocalOnly
         })
+    }
+
+    func testScanKeepsPrunableWorktreesWithoutFailingRepositoryScan() async throws {
+        let separator = GitParser.fieldSeparator
+        let branchSeparator = "\0"
+        let runner = FakeGitCommandRunner(outputs: [
+            GitCommandKey(workingDirectory: "/repo", arguments: ["rev-parse", "--show-toplevel"]): "/repo\n",
+            GitCommandKey(workingDirectory: "/repo", arguments: ["worktree", "list", "--porcelain"]): """
+            worktree /repo
+            HEAD abc123
+            branch refs/heads/main
+
+            worktree /missing-worktree
+            HEAD def456
+            branch refs/heads/feature/stale
+            prunable gitdir file points to non-existent location
+
+            """,
+            GitCommandKey(workingDirectory: "/repo", arguments: RepositoryScanner.logArguments): """
+            abc123\(separator)def456\(separator)Jane\(separator)jane@example.com\(separator)1760000000\(separator)refs/heads/main\(separator)main commit
+            def456\(separator)\(separator)Oreo\(separator)oreo@example.com\(separator)1759999900\(separator)refs/heads/feature/stale\(separator)stale branch commit
+            """,
+            GitCommandKey(workingDirectory: "/repo", arguments: RepositoryScanner.branchArguments): """
+            refs/heads/main\(branchSeparator)abc123\(branchSeparator)\(branchSeparator)*
+            refs/heads/feature/stale\(branchSeparator)def456\(branchSeparator)\(branchSeparator)
+            """,
+            GitCommandKey(workingDirectory: "/repo", arguments: ["status", "--porcelain=v2", "--branch"]): """
+            # branch.oid abc123
+            # branch.head main
+            # branch.ab +0 -0
+            """
+        ])
+
+        let scanner = RepositoryScanner(runner: runner)
+        let snapshot = try await scanner.scan(path: "/repo")
+
+        XCTAssertEqual(snapshot.worktrees.count, 2)
+        let staleWorktree = try XCTUnwrap(snapshot.worktrees.first { $0.path == "/missing-worktree" })
+        XCTAssertTrue(staleWorktree.isPrunable)
+        XCTAssertEqual(staleWorktree.statusSummary, "路径失效")
+
+        let staleBranch = try XCTUnwrap(snapshot.branches.first { $0.branchName == "feature/stale" })
+        XCTAssertTrue(staleBranch.hasWorktree)
+        XCTAssertEqual(staleBranch.worktreePath, "/missing-worktree")
     }
 
     func testScanUsesMasterAsDefaultWhenMainIsAbsent() async throws {

@@ -55,6 +55,7 @@ public struct GraphBadge: Equatable, Identifiable, Sendable {
         case dirtyWorktree
         case lockedWorktree
         case detachedWorktree
+        case prunableWorktree
     }
 
     public var id: String {
@@ -162,7 +163,9 @@ public struct GraphLayoutEngine: Sendable {
     }
 
     private static func badge(for worktree: GitWorktree) -> GraphBadge {
-        let kind: GraphBadge.Kind = if worktree.isLocked {
+        let kind: GraphBadge.Kind = if worktree.isPrunable {
+            .prunableWorktree
+        } else if worktree.isLocked {
             .lockedWorktree
         } else if worktree.isDetached {
             .detachedWorktree
@@ -171,9 +174,27 @@ public struct GraphLayoutEngine: Sendable {
         } else {
             .worktree
         }
+        let baseName = worktree.branchName
+            ?? URL(fileURLWithPath: worktree.path).lastPathComponent
+            .replacingOccurrences(of: ".worktrees/", with: "")
+        let state = if worktree.isPrunable {
+            "路径失效"
+        } else if worktree.dirtyCount > 0 {
+            "\(worktree.dirtyCount) 变更"
+        } else if worktree.isLocked {
+            "锁定"
+        } else if worktree.isDetached {
+            "游离"
+        } else if worktree.aheadCount > 0 {
+            "领先 \(worktree.aheadCount)"
+        } else if worktree.behindCount > 0 {
+            "落后 \(worktree.behindCount)"
+        } else {
+            ""
+        }
 
         return GraphBadge(
-            label: worktree.badgeLabel,
+            label: state.isEmpty ? baseName : "\(baseName) · \(state)",
             kind: kind,
             sourceID: "worktree:\(worktree.id):\(worktree.path)"
         )

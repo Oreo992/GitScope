@@ -46,7 +46,7 @@ public struct DetailPanelView: View {
             HStack(spacing: 9) {
                 Image(systemName: "sidebar.right")
                     .foregroundStyle(GitScopeTheme.active)
-                Text("Inspector")
+                Text("详情")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(GitScopeTheme.ink)
                 Spacer()
@@ -81,18 +81,18 @@ public struct DetailPanelView: View {
             }
         }
         .confirmationDialog(
-            "Remove this worktree?",
+            "移除这个工作树？",
             isPresented: Binding(
                 get: { pendingRemoval != nil },
                 set: { if !$0 { pendingRemoval = nil } }
             ),
             presenting: pendingRemoval
         ) { worktree in
-            Button("Remove Worktree", role: .destructive) {
+            Button("移除工作树", role: .destructive) {
                 onRemoveWorktree(worktree)
                 pendingRemoval = nil
             }
-            Button("Cancel", role: .cancel) {
+            Button("取消", role: .cancel) {
                 pendingRemoval = nil
             }
         } message: { worktree in
@@ -115,11 +115,11 @@ public struct DetailPanelView: View {
             }
 
             VStack(alignment: .leading, spacing: 5) {
-                detailRow("Path", worktree.path)
+                detailRow("路径", worktree.path)
                 detailRow("HEAD", shortSHA(worktree.headSHA))
                 if let selectedBranchContext {
                     if let upstreamRef = selectedBranchContext.status.upstreamRef {
-                        detailRow("Upstream", GitParser.normalizeRef(upstreamRef))
+                        detailRow("上游", GitParser.normalizeRef(upstreamRef))
                     }
                     if selectedBranchContext.status.aheadCount > 0 || selectedBranchContext.status.behindCount > 0 {
                         aheadBehindBadges(selectedBranchContext.status)
@@ -143,7 +143,7 @@ public struct DetailPanelView: View {
                     )
                 }
                 if let lockReason = worktree.lockReason {
-                    detailRow("Locked", lockReason)
+                    detailRow("锁定", lockReason)
                 }
             }
 
@@ -151,19 +151,19 @@ public struct DetailPanelView: View {
                 Button {
                     onOpenWorktree(worktree)
                 } label: {
-                    Label("Open", systemImage: "arrow.up.forward.app")
+                    Label("打开", systemImage: "arrow.up.forward.app")
                 }
 
                 Button {
                     onRevealWorktree(worktree)
                 } label: {
-                    Label("Reveal", systemImage: "finder")
+                    Label("定位", systemImage: "finder")
                 }
 
                 Button {
                     onOpenTerminal(worktree)
                 } label: {
-                    Label("Terminal", systemImage: "terminal")
+                    Label("终端", systemImage: "terminal")
                 }
             }
             .buttonStyle(.bordered)
@@ -172,13 +172,13 @@ public struct DetailPanelView: View {
                 Button {
                     onCopyWorktreePath(worktree)
                 } label: {
-                    Label("Copy Path", systemImage: "doc.on.doc")
+                    Label("复制路径", systemImage: "doc.on.doc")
                 }
 
                 Button(role: .destructive) {
                     pendingRemoval = worktree
                 } label: {
-                    Label("Remove", systemImage: "trash")
+                    Label("移除", systemImage: "trash")
                 }
                 .disabled(worktree.dirtyCount > 0 || worktree.isLocked)
                 .help(removeHelp(for: worktree))
@@ -206,10 +206,10 @@ public struct DetailPanelView: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 if let upstreamRef = status.upstreamRef {
-                    detailRow("Upstream", GitParser.normalizeRef(upstreamRef))
+                    detailRow("上游", GitParser.normalizeRef(upstreamRef))
                 }
                 if let upstreamHeadSHA = context.upstreamHeadSHA {
-                    detailRow("Upstream HEAD", shortSHA(upstreamHeadSHA))
+                    detailRow("上游 HEAD", shortSHA(upstreamHeadSHA))
                 }
                 aheadBehindBadges(status)
             }
@@ -219,7 +219,7 @@ public struct DetailPanelView: View {
                     createPath = defaultWorktreePath(for: status.branchName)
                     createBranch = status
                 } label: {
-                    Label("Create Worktree", systemImage: "plus.square.on.square")
+                    Label("创建工作树", systemImage: "plus.square.on.square")
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -239,13 +239,13 @@ public struct DetailPanelView: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 detailRow("SHA", shortSHA(commit.sha))
-                detailRow("Author", commit.authorName)
-                detailRow("Email", commit.authorEmail)
+                detailRow("作者", commit.authorName)
+                detailRow("邮箱", commit.authorEmail)
             }
 
             if !commit.refs.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Refs")
+                    Text("引用")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     FlowBadgeStack(refs: commit.refs)
@@ -255,7 +255,7 @@ public struct DetailPanelView: View {
             let creatableBranches = creatableBranchNames(for: commit)
             if !creatableBranches.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Create Worktree")
+                    Text("创建工作树")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     ForEach(creatableBranches) { branch in
@@ -278,44 +278,32 @@ public struct DetailPanelView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(GitScopeTheme.field.opacity(0.68))
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(GitScopeTheme.active)
-            }
-            .frame(width: 54, height: 54)
-
             VStack(alignment: .leading, spacing: 5) {
-                Text("Select graph context")
+                Text("选择图谱内容")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(GitScopeTheme.ink)
-                Text("Commit rows, branch badges, and worktree badges reveal different actions here.")
+                Text("点击提交、分支或工作树后，这里显示对应操作。")
                     .font(.caption)
                     .foregroundStyle(GitScopeTheme.muted)
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(12)
-        .background(GitScopeTheme.panelRaised.opacity(0.42), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
     }
 
     private func createWorktreeSheet(branch: BranchStatus) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Create Worktree")
+            Text("创建工作树")
                 .font(.headline)
-            detailRow("Branch", branch.branchName)
-            TextField("Target path", text: $createPath)
+            detailRow("分支", branch.branchName)
+            TextField("目标路径", text: $createPath)
                 .textFieldStyle(.roundedBorder)
             HStack {
                 Spacer()
-                Button("Cancel") {
+                Button("取消") {
                     createBranch = nil
                 }
-                Button("Create") {
+                Button("创建") {
                     onCreateWorktree(branch, createPath)
                     createBranch = nil
                 }
@@ -368,20 +356,23 @@ public struct DetailPanelView: View {
         if let branchName = worktree.branchName, !branchName.isEmpty {
             return branchName
         }
-        return "Detached \(shortSHA(worktree.headSHA))"
+        return "游离 \(shortSHA(worktree.headSHA))"
     }
 
     private func removeHelp(for worktree: GitWorktree) -> String {
         if worktree.isLocked {
-            return "Unlock this worktree before removing it."
+            return "先解锁这个工作树再移除。"
         }
         if worktree.dirtyCount > 0 {
-            return "Clean this worktree before removing it."
+            return "先清理变更再移除。"
         }
-        return "Remove this clean worktree."
+        return "移除这个干净的工作树。"
     }
 
     private func statusStyle(for worktree: GitWorktree) -> StatusBadge.Style {
+        if worktree.isPrunable {
+            return .prunableWorktree
+        }
         if worktree.isLocked {
             return .lockedWorktree
         }
@@ -398,25 +389,25 @@ public struct DetailPanelView: View {
     private func aheadBehindBadges(_ status: BranchStatus) -> some View {
         HStack(spacing: 6) {
             if status.aheadCount > 0 {
-                StatusBadge(label: "ahead \(status.aheadCount)", style: .ahead)
+                StatusBadge(label: "领先 \(status.aheadCount)", style: .ahead)
             }
             if status.behindCount > 0 {
-                StatusBadge(label: "behind \(status.behindCount)", style: .behind)
+                StatusBadge(label: "落后 \(status.behindCount)", style: .behind)
             }
             if status.aheadCount == 0, status.behindCount == 0 {
-                StatusBadge(label: "in sync", style: .cleanWorktree)
+                StatusBadge(label: "同步", style: .cleanWorktree)
             }
         }
     }
 
     private func branchKindLabel(_ status: BranchStatus) -> String {
         if status.isRemoteOnly {
-            return "remote-only"
+            return "仅远端"
         }
         if status.hasWorktree {
-            return "worktree"
+            return "工作树"
         }
-        return "no worktree"
+        return "无工作树"
     }
 }
 

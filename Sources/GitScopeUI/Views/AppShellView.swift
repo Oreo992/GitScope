@@ -65,13 +65,17 @@ public struct AppShellView: View {
     private var repositoryTitle: String {
         snapshot?.record.displayName
             ?? repositories.first(where: { $0.id == selectedRepositoryID })?.displayName
-            ?? "No Repository"
+            ?? "未选择仓库"
     }
 
     private var repositorySubtitle: String {
         snapshot?.record.rootPath
             ?? repositories.first(where: { $0.id == selectedRepositoryID })?.rootPath
-            ?? "Add a local Git repository to begin"
+            ?? "添加本地仓库"
+    }
+
+    private var showsInspector: Bool {
+        selectedCommit != nil || selectedWorktree != nil || selectedBranchContext != nil
     }
 
     public init(
@@ -107,74 +111,113 @@ public struct AppShellView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 14) {
-            GlassPanel(.sidebar) {
-                RepositorySidebarView(
-                    repositories: repositories,
-                    selectedID: selectedRepositoryID,
-                    activeFilter: $activeFilter,
-                    onSelect: onSelectRepository,
-                    onRemove: onRemoveRepository,
-                    onAdd: chooseRepository
-                )
-                .padding(14)
-            }
-            .frame(width: 258)
+        ZStack(alignment: .top) {
+            AppBackdrop()
 
-            GlassPanel(.canvas) {
-                VStack(alignment: .leading, spacing: 0) {
-                    graphToolbar
-                        .padding(.horizontal, 16)
-                        .padding(.top, 14)
-                        .padding(.bottom, 12)
-
-                    if let errorMessage, selectedRepositoryID != nil {
-                        ErrorBanner(message: errorMessage)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 10)
-                    }
-
-                    Divider()
-                        .opacity(0.20)
-
-                    ZStack {
-                        if selectedView == .graph {
-                            graphContent
-                        } else {
-                            worktreesContent
-                        }
-                    }
-                    .background(GraphSurfaceBackground())
+            HStack(spacing: 8) {
+                GlassPanel(.sidebar) {
+                    RepositorySidebarView(
+                        repositories: repositories,
+                        selectedID: selectedRepositoryID,
+                        activeFilter: $activeFilter,
+                        showsFilters: snapshot != nil,
+                        onSelect: onSelectRepository,
+                        onRemove: onRemoveRepository,
+                        onAdd: chooseRepository
+                    )
+                    .padding(14)
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: 198)
 
-            GlassPanel(.inspector) {
-                DetailPanelView(
-                    snapshot: snapshot,
-                    selectedCommit: selectedCommit,
-                    selectedWorktree: selectedWorktree,
-                    selectedBranchContext: selectedBranchContext,
-                    onOpenWorktree: onOpenWorktree,
-                    onRevealWorktree: onRevealWorktree,
-                    onOpenTerminal: onOpenTerminal,
-                    onCopyWorktreePath: onCopyWorktreePath,
-                    onCreateWorktree: onCreateWorktree,
-                    onRemoveWorktree: onRemoveWorktree
-                )
-                .padding(16)
+                GlassPanel(.canvas) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        graphToolbar
+                            .padding(.horizontal, 16)
+                            .padding(.top, 14)
+                            .padding(.bottom, 12)
+
+                        if let errorMessage, selectedRepositoryID != nil {
+                            ErrorBanner(message: errorMessage)
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 10)
+                        }
+
+                        Divider()
+                            .opacity(0.16)
+
+                        ZStack {
+                            if selectedView == .graph {
+                                graphContent
+                            } else {
+                                worktreesContent
+                            }
+                        }
+                        .background(GraphSurfaceBackground())
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(width: 324)
+            .padding(.top, 42)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+
+            if showsInspector {
+                floatingInspector
+                    .padding(.top, 68)
+                    .padding(.trailing, 18)
+                    .padding(.bottom, 18)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
-        .padding(16)
-        .frame(minWidth: 1180, minHeight: 720)
+        .frame(minWidth: 920, maxWidth: .infinity, minHeight: 620, maxHeight: .infinity)
+        .ignoresSafeArea(.container, edges: .top)
         .foregroundStyle(GitScopeTheme.ink)
-        .background(AppBackdrop())
         .onChange(of: selectedRepositoryID) { _, _ in
             selectedCommit = nil
             selectedWorktree = nil
             selectedBranchName = nil
             activeFilter = nil
+        }
+    }
+
+    private var floatingInspector: some View {
+        HStack {
+            Spacer(minLength: 0)
+            GlassPanel(.inspector) {
+                VStack(spacing: 10) {
+                    HStack {
+                        Spacer()
+                        Button {
+                            selectedCommit = nil
+                            selectedWorktree = nil
+                            selectedBranchName = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .frame(width: 24, height: 24)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("关闭详情")
+                    }
+                    .frame(height: 8)
+
+                    DetailPanelView(
+                        snapshot: snapshot,
+                        selectedCommit: selectedCommit,
+                        selectedWorktree: selectedWorktree,
+                        selectedBranchContext: selectedBranchContext,
+                        onOpenWorktree: onOpenWorktree,
+                        onRevealWorktree: onRevealWorktree,
+                        onOpenTerminal: onOpenTerminal,
+                        onCopyWorktreePath: onCopyWorktreePath,
+                        onCreateWorktree: onCreateWorktree,
+                        onRemoveWorktree: onRemoveWorktree
+                    )
+                }
+                .padding(14)
+            }
+            .frame(width: 306)
+            .shadow(color: Color.black.opacity(0.28), radius: 24, x: -10, y: 12)
         }
     }
 
@@ -200,12 +243,13 @@ public struct AppShellView: View {
             Spacer(minLength: 10)
 
             if let snapshot {
-                SummaryPill(value: "\(snapshot.commits.count)", label: "commits")
-                SummaryPill(value: "\(snapshot.branches.count)", label: "branches")
-                SummaryPill(value: "\(snapshot.worktrees.count)", label: "worktrees")
+                Text("\(snapshot.commits.count) 提交 · \(snapshot.branches.count) 分支 · \(snapshot.worktrees.count) 工作树")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(GitScopeTheme.muted)
+                    .lineLimit(1)
             }
 
-            Picker("View", selection: $selectedView) {
+            Picker("视图", selection: $selectedView) {
                 ForEach(RepositoryContentView.allCases) { view in
                     Text(view.title).tag(view)
                 }
@@ -222,7 +266,7 @@ public struct AppShellView: View {
             }
             .buttonStyle(.borderless)
             .disabled(selectedRepositoryID == nil)
-            .help("Refresh selected repository")
+            .help("刷新当前仓库")
         }
     }
 
@@ -277,8 +321,8 @@ public struct AppShellView: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
-        panel.title = "Add Repository"
-        panel.prompt = "Add"
+        panel.title = "添加仓库"
+        panel.prompt = "添加"
 
         if panel.runModal() == .OK, let path = panel.url?.path {
             onAddRepositoryPath(path)
@@ -400,9 +444,9 @@ private enum RepositoryContentView: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .graph:
-            "Graph"
+            "图谱"
         case .worktrees:
-            "Worktrees"
+            "工作树"
         }
     }
 }
@@ -418,13 +462,13 @@ public enum RepositoryQuickFilter: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .dirty:
-            "Dirty"
+            "变更"
         case .remoteBranches:
-            "Remote"
+            "远端"
         case .noWorktree:
-            "No WT"
+            "无工作树"
         case .aheadBehind:
-            "Ahead/Behind"
+            "分叉"
         }
     }
 
@@ -450,10 +494,10 @@ private struct EmptyWorktreesState: View {
             Image(systemName: hasSnapshot ? "square.stack.3d.up.slash" : "arrow.clockwise")
                 .font(.system(size: 30, weight: .medium))
                 .foregroundStyle(GitScopeTheme.muted)
-            Text(hasSnapshot ? "No worktrees in this repository" : "Scan a repository to view worktrees")
+            Text(hasSnapshot ? "这个仓库还没有工作树" : "扫描仓库后查看工作树")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(GitScopeTheme.ink)
-            Text(hasSnapshot ? "Branches without worktrees still appear on the graph." : "The worktree view activates after the first repository scan.")
+            Text(hasSnapshot ? "没有工作树的分支仍会显示在图谱里。" : "先添加一个本地 Git 仓库。")
                 .font(.caption)
                 .foregroundStyle(GitScopeTheme.muted)
                 .multilineTextAlignment(.center)
@@ -493,15 +537,18 @@ private struct EmptyGraphState: View {
 
     var body: some View {
         VStack(spacing: 22) {
-            MiniTopologyPreview()
-                .frame(width: 420, height: 210)
+            Image(systemName: "folder.badge.plus")
+                .font(.system(size: 32, weight: .medium))
+                .foregroundStyle(GitScopeTheme.active)
+                .frame(width: 64, height: 64)
+                .background(GitScopeTheme.activeSoft.opacity(0.44), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
             VStack(spacing: 7) {
-                Text(hasRepositories ? "Repository needs a fresh scan" : "Map a repository, not a file tree")
-                    .font(.system(size: 23, weight: .semibold))
+                Text(hasRepositories ? "刷新仓库" : "添加仓库")
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(GitScopeTheme.ink)
 
-                Text(hasRepositories ? "Refresh to render branches, remotes, worktrees, and divergence." : "Add a local Git repository and GitScope will draw the branch/worktree topology directly on this canvas.")
+                Text(hasRepositories ? "重新绘制分支、远端和工作树状态。" : "选择本地 Git 仓库后显示分支和工作树拓扑。")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(GitScopeTheme.muted)
                     .multilineTextAlignment(.center)
@@ -510,16 +557,10 @@ private struct EmptyGraphState: View {
 
             HStack(spacing: 10) {
                 Button(action: hasRepositories ? onRefresh : onAdd) {
-                    Label(hasRepositories ? "Refresh Graph" : "Add Repository", systemImage: hasRepositories ? "arrow.clockwise" : "folder.badge.plus")
+                    Label(hasRepositories ? "刷新图谱" : "添加仓库", systemImage: hasRepositories ? "arrow.clockwise" : "folder.badge.plus")
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .buttonStyle(.borderedProminent)
-
-                if !hasRepositories {
-                    Text("Try the fixture repo from README for a dense graph.")
-                        .font(.caption)
-                        .foregroundStyle(GitScopeTheme.faint)
-                }
             }
 
             if let errorMessage {
@@ -531,10 +572,10 @@ private struct EmptyGraphState: View {
                         .foregroundStyle(GitScopeTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: 480, alignment: .leading)
-                .background(GitScopeTheme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .frame(maxWidth: 520, alignment: .leading)
+                .background(GitScopeTheme.warning.opacity(0.13), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(GitScopeTheme.warning.opacity(0.26), lineWidth: 1)
@@ -542,26 +583,6 @@ private struct EmptyGraphState: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-private struct SummaryPill: View {
-    let value: String
-    let label: String
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Text(value)
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(GitScopeTheme.ink)
-            Text(label)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(GitScopeTheme.muted)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .background(GitScopeTheme.panelRaised.opacity(0.72), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.08), lineWidth: 1))
     }
 }
 
@@ -615,51 +636,5 @@ private struct GraphSurfaceBackground: View {
                 endPoint: .bottomTrailing
             )
         }
-    }
-}
-
-private struct MiniTopologyPreview: View {
-    var body: some View {
-        Canvas { context, _ in
-            let points = [
-                CGPoint(x: 54, y: 32),
-                CGPoint(x: 54, y: 82),
-                CGPoint(x: 54, y: 132),
-                CGPoint(x: 116, y: 66),
-                CGPoint(x: 116, y: 116),
-                CGPoint(x: 184, y: 92),
-                CGPoint(x: 250, y: 54),
-                CGPoint(x: 250, y: 142),
-                CGPoint(x: 322, y: 98)
-            ]
-
-            let edges = [(0, 1), (1, 2), (1, 3), (3, 4), (4, 5), (5, 8), (3, 6), (5, 7), (7, 8)]
-            for edge in edges {
-                var path = Path()
-                path.move(to: points[edge.0])
-                path.addCurve(
-                    to: points[edge.1],
-                    control1: CGPoint(x: points[edge.0].x, y: points[edge.1].y),
-                    control2: CGPoint(x: points[edge.1].x, y: points[edge.0].y)
-                )
-                context.stroke(path, with: .color(GitScopeTheme.active.opacity(0.55)), lineWidth: 2.4)
-            }
-
-            for (index, point) in points.enumerated() {
-                let color: Color = index == 5 ? GitScopeTheme.worktree : index == 7 ? GitScopeTheme.warning : GitScopeTheme.branch
-                let outer = Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18))
-                context.fill(outer, with: .color(color.opacity(0.20)))
-                let node = Path(ellipseIn: CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9))
-                context.fill(node, with: .color(color))
-            }
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(GitScopeTheme.panelBase.opacity(0.52))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                )
-        )
     }
 }

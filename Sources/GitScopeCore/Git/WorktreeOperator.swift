@@ -8,9 +8,9 @@ public enum WorktreeOperationError: Error, Equatable, CustomStringConvertible, S
     public var description: String {
         switch self {
         case .dirtyWorktree(let path, let dirtyCount):
-            return "Cannot remove dirty worktree at \(path): \(dirtyCount) changed files."
+            return "无法移除有变更的工作树 \(path)：\(dirtyCount) 个文件有变更。"
         case .lockedWorktree(let path, let reason):
-            return "Cannot remove locked worktree at \(path): \(reason ?? "no reason provided")."
+            return "无法移除已锁定的工作树 \(path)：\(reason ?? "未提供原因")。"
         }
     }
 }

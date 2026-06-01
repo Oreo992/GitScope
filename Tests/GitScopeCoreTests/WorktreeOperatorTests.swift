@@ -93,7 +93,7 @@ final class WorktreeOperatorTests: XCTestCase {
             dirtyCount: dirtyCount,
             aheadCount: 0,
             behindCount: 0,
-            statusSummary: dirtyCount > 0 ? "Dirty \(dirtyCount)" : "Clean"
+            statusSummary: dirtyCount > 0 ? "\(dirtyCount) 项变更" : "干净"
         )
     }
 }

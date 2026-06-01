@@ -15,10 +15,10 @@ final class GitModelTests: XCTestCase {
             dirtyCount: 3,
             aheadCount: 2,
             behindCount: 1,
-            statusSummary: "3 changed"
+            statusSummary: "3 项变更"
         )
 
-        XCTAssertEqual(worktree.badgeLabel, "WT feature/demo · dirty 3 · locked · detached")
+        XCTAssertEqual(worktree.badgeLabel, "工作树 feature/demo · 变更 3 · 锁定 · 游离")
         XCTAssertTrue(worktree.needsAttention)
     }
 }

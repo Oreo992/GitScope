@@ -42,16 +42,26 @@ public struct RepositoryScanner: Sendable {
         )
 
         for index in worktrees.indices {
-            let status = try GitParser.parseStatus(
-                try await runner.runGit(
-                    arguments: ["status", "--porcelain=v2", "--branch"],
-                    workingDirectory: worktrees[index].path
+            if worktrees[index].isPrunable {
+                worktrees[index].statusSummary = "路径失效"
+                continue
+            }
+
+            do {
+                let status = try GitParser.parseStatus(
+                    try await runner.runGit(
+                        arguments: ["status", "--porcelain=v2", "--branch"],
+                        workingDirectory: worktrees[index].path
+                    )
                 )
-            )
-            worktrees[index].dirtyCount = status.dirtyCount
-            worktrees[index].aheadCount = status.aheadCount
-            worktrees[index].behindCount = status.behindCount
-            worktrees[index].statusSummary = status.dirtyCount == 0 ? "Clean" : "\(status.dirtyCount) changed"
+                worktrees[index].dirtyCount = status.dirtyCount
+                worktrees[index].aheadCount = status.aheadCount
+                worktrees[index].behindCount = status.behindCount
+                worktrees[index].statusSummary = status.dirtyCount == 0 ? "干净" : "\(status.dirtyCount) 项变更"
+            } catch let error as GitCommandError where error.exitCode == 66 {
+                worktrees[index].isPrunable = true
+                worktrees[index].statusSummary = "路径失效"
+            }
         }
 
         let commits = try GitParser.parseCommits(
